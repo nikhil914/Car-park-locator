@@ -53,6 +53,10 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
+      # Catches R8/minify problems before a release tag is cut (unsigned, not uploaded).
+      - name: Assemble release APK (R8 check)
+        run: ./gradlew --no-daemon :app:assembleRelease
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

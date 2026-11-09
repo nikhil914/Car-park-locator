@@ -16,6 +16,10 @@ on:
   push:
     tags: ['v*', '[0-9]*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and attach APKs to (e.g. 0.1). Run from main.'
+        required: true
 
 permissions:
   contents: write
@@ -23,6 +27,9 @@ permissions:
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   release:
@@ -64,7 +71,7 @@ jobs:
           fi
 
       - name: Unit tests
-        run: ./gradlew --no-daemon :app:testReleaseUnitTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Assemble release (signed)
         if: steps.keystore.outputs.signed == 'true'
@@ -95,21 +102,22 @@ jobs:
           mkdir -p dist
           src=$(ls app/build/outputs/apk/release/*.apk | head -n1)
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            name="parkpin-${GITHUB_REF_NAME}.apk"
+            name="parkpin-${RELEASE_TAG}.apk"
           else
-            name="parkpin-${GITHUB_REF_NAME}-unsigned.apk"
+            name="parkpin-${RELEASE_TAG}-unsigned.apk"
           fi
           cp "$src" "dist/$name"
           if [ "${{ steps.keystore.outputs.signed }}" != "true" ]; then
-            cp app/build/outputs/apk/debug/app-debug.apk "dist/parkpin-${GITHUB_REF_NAME}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/parkpin-${RELEASE_TAG}-debug.apk"
           fi
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           files: dist/*.apk
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
 
       - name: Remove keystore
         if: always()
