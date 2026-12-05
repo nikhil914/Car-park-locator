@@ -15,6 +15,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
+import com.realworldmagic.parkpin.domain.HistoryStats
+import com.realworldmagic.parkpin.domain.HistoryTools
+import com.realworldmagic.parkpin.ui.util.shareSpot
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -76,7 +94,19 @@ fun HistoryScreen(onGuide: (Long) -> Unit) {
     val ui by vm.state.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<ParkingSpot?>(null) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("History", modifier = Modifier.semantics { heading() }) }) }) { padding ->
+    var query by rememberSaveable { mutableStateOf("") }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(ui.message) {
+        ui.message?.let {
+            snackbar.showSnackbar(it)
+            vm.messageShown()
+        }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("History", modifier = Modifier.semantics { heading() }) }) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
         if (ui.loaded && ui.spots.isEmpty()) {
             Column(
                 Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(32.dp),
@@ -98,35 +128,75 @@ fun HistoryScreen(onGuide: (Long) -> Unit) {
                 )
             }
         } else {
+            val filtered = ui.spots.filter { HistoryTools.matches(it, query, formatDateTime(it.savedAtMs)) }
+            val sections = HistoryTools.group(filtered, System.currentTimeMillis())
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(vertical = 8.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
             ) {
-                items(ui.spots, key = { it.id }) { spot ->
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            if (value != SwipeToDismissBoxValue.Settled) pendingDelete = spot
-                            false // wait for confirmation dialog
+                item(key = "stats") { StatsStrip(ui.stats) }
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search notes, floors, dates") },
+                        leadingIcon = { Icon(Icons.Filled.Search, null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Clear search") }
                         },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     )
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        backgroundContent = {
-                            Box(
-                                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)
-                                    .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 20.dp),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer) }
-                        },
-                    ) {
-                        HistoryRow(
-                            spot = spot,
-                            distance = ui.fix?.let { GeoMath.distanceMeters(it.point, spot.point) },
-                            metric = ui.settings.useMetric,
-                            onClick = { onGuide(spot.id) },
-                            onDelete = { pendingDelete = spot },
+                }
+                if (filtered.isEmpty()) {
+                    item(key = "nomatch") {
+                        Text(
+                            "No spots match \"$query\"",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
                         )
+                    }
+                }
+                sections.forEach { section ->
+                    item(key = "h_" + section.title) {
+                        Text(
+                            section.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                        )
+                    }
+                    items(section.spots, key = { it.id }) { spot ->
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value != SwipeToDismissBoxValue.Settled) pendingDelete = spot
+                                false // wait for confirmation dialog
+                            },
+                        )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            backgroundContent = {
+                                Box(
+                                    Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(16.dp))
+                                        .padding(horizontal = 20.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer) }
+                            },
+                        ) {
+                            HistoryRow(
+                                spot = spot,
+                                distance = ui.fix?.let { GeoMath.distanceMeters(it.point, spot.point) },
+                                metric = ui.settings.useMetric,
+                                onClick = { onGuide(spot.id) },
+                                onDelete = { pendingDelete = spot },
+                                onRepark = { vm.repark(spot) },
+                                onShare = { shareSpot(context, spot) },
+                            )
+                        }
                     }
                 }
             }
@@ -153,8 +223,11 @@ private fun HistoryRow(
     metric: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    onRepark: () -> Unit,
+    onShare: () -> Unit,
 ) {
     val savedAt = formatDateTime(spot.savedAtMs)
+    var menuOpen by remember { mutableStateOf(false) }
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
@@ -165,7 +238,11 @@ private fun HistoryRow(
             .semantics {
                 if (spot.isActive) stateDescription = "Active spot"
                 // Swipe-to-delete is not reachable with TalkBack: expose it as an action too.
-                customActions = listOf(CustomAccessibilityAction("Delete spot") { onDelete(); true })
+                customActions = listOf(
+                    CustomAccessibilityAction("Delete spot") { onDelete(); true },
+                    CustomAccessibilityAction("Parked here again") { onRepark(); true },
+                    CustomAccessibilityAction("Share spot") { onShare(); true },
+                )
             },
         overlineContent = if (spot.isActive) {
             {
@@ -205,7 +282,57 @@ private fun HistoryRow(
                 }
                 Spacer(Modifier.width(4.dp))
                 IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete spot from $savedAt") }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "More actions for spot from $savedAt") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (!spot.isActive) {
+                            DropdownMenuItem(
+                                text = { Text("Parked here again") },
+                                leadingIcon = { Icon(Icons.Filled.Replay, null) },
+                                onClick = { menuOpen = false; onRepark() },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Share") },
+                            leadingIcon = { Icon(Icons.Filled.Share, null) },
+                            onClick = { menuOpen = false; onShare() },
+                        )
+                    }
+                }
             }
         },
     )
+}
+
+@Composable
+private fun StatsStrip(stats: HistoryStats) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatCell("${stats.total}", "spots saved", Modifier.weight(1f))
+        StatCell("${stats.last30Days}", "last 30 days", Modifier.weight(1f))
+        StatCell(stats.topFloor ?: "–", "usual floor", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium)
+            .padding(vertical = 12.dp, horizontal = 8.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
 }

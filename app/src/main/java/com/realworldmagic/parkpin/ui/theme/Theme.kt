@@ -65,7 +65,7 @@ private val LightColors = lightColorScheme(
 @Composable
 fun ParkPinTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
@@ -76,5 +76,5 @@ fun ParkPinTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colorScheme, typography = ParkPinTypography, content = content)
+    MaterialTheme(colorScheme = colorScheme, typography = ParkPinTypography, shapes = ParkPinShapes, content = content)
 }

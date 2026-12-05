@@ -63,6 +63,22 @@ class SettingsRepositoryTest {
         uk.setMeterReminderLeadMinutes(-5)
         assertEquals(0, uk.settings.first().meterReminderLeadMinutes)
 
+        // Appearance and onboarding.
+        val fresh = uk.settings.first()
+        assertEquals(ThemeMode.SYSTEM, fresh.themeMode)
+        assertFalse(fresh.dynamicColor)
+        assertFalse(fresh.onboardingDone)
+        uk.setThemeMode(ThemeMode.DARK)
+        uk.setDynamicColor(true)
+        uk.setOnboardingDone(true)
+        val changed = uk.settings.first()
+        assertEquals(ThemeMode.DARK, changed.themeMode)
+        assertTrue(changed.dynamicColor)
+        assertTrue(changed.onboardingDone)
+        uk.setThemeMode(ThemeMode.SYSTEM)
+        uk.setDynamicColor(false)
+        uk.setOnboardingDone(false)
+
         // Restore defaults for any later test in this JVM that reads settings.
         uk.setMeterReminderLeadMinutes(SettingsRepository.DEFAULT_LEAD_MINUTES)
         uk.setArEnabled(true)

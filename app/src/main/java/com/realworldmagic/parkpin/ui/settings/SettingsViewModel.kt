@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.realworldmagic.parkpin.data.AppSettings
 import com.realworldmagic.parkpin.data.ParkingRepository
 import com.realworldmagic.parkpin.data.SettingsRepository
+import com.realworldmagic.parkpin.data.ThemeMode
+import com.realworldmagic.parkpin.domain.ParkingSpot
 import com.realworldmagic.parkpin.quicksave.WidgetUpdater
 import com.realworldmagic.parkpin.reminders.MeterReminderScheduler
 import com.realworldmagic.parkpin.ui.util.parkPinContainer
@@ -44,6 +46,20 @@ class SettingsViewModel(
     }
     fun setArEnabled(v: Boolean) {
         viewModelScope.launch { settingsRepository.setArEnabled(v) }
+    }
+    fun setThemeMode(v: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(v) }
+    }
+    fun setDynamicColor(v: Boolean) {
+        viewModelScope.launch { settingsRepository.setDynamicColor(v) }
+    }
+    /** Shows the first-run intro again (MainActivity switches to it when the flag clears). */
+    fun replayIntro() {
+        viewModelScope.launch { settingsRepository.setOnboardingDone(false) }
+    }
+    /** Hands the full history to [onReady] for export; empty list when there is nothing saved. */
+    fun loadHistoryForExport(onReady: (List<ParkingSpot>) -> Unit) {
+        viewModelScope.launch { onReady(repository.observeHistory().first()) }
     }
     fun setKeepScreenOn(v: Boolean) {
         viewModelScope.launch { settingsRepository.setKeepScreenOn(v) }

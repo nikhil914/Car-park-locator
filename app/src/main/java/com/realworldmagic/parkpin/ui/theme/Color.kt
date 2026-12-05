@@ -31,3 +31,8 @@ val ErrorRed = Color(0xFFBA1A1A)
 val ErrorRedLight = Color(0xFFFFB4AB)
 val WarningAmber = Color(0xFFFFB300)
 val SuccessGreen = Color(0xFF2E7D32)
+
+// Status ramp (meter ring, accuracy, stale banner): ok → soon → urgent.
+val StatusOk = Color(0xFF2BB673)
+val StatusSoon = Color(0xFFFFB020)
+val StatusUrgent = Color(0xFFFF5A5F)
