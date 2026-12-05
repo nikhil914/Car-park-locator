@@ -46,7 +46,11 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      - name: Lint
+      # Release lint is the gate (abortOnError in app/build.gradle.kts). Debug lint report is kept for review.
+      - name: Lint (release, blocking)
+        run: ./gradlew --no-daemon :app:lintRelease
+
+      - name: Lint (debug report)
         continue-on-error: true
         run: ./gradlew --no-daemon :app:lintDebug
 
@@ -54,8 +58,33 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleDebug
 
       # Catches R8/minify problems before a release tag is cut (unsigned, not uploaded).
-      - name: Assemble release APK (R8 check)
-        run: ./gradlew --no-daemon :app:assembleRelease
+      - name: Assemble release APK and bundle (R8 check)
+        run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+
+      # Play requires 16 KB page alignment for apps targeting API 35+ (64-bit native libraries).
+      - name: Check 16 KB alignment
+        run: |
+          ZIPALIGN=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)zipalign
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          "$ZIPALIGN" -c -P 16 -v 4 "$apk" | tail -n 5
+
+      - name: Release dependency tree and merged manifest
+        run: |
+          mkdir -p build/release-audit
+          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > build/release-audit/release-dependencies.txt
+          cp app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml build/release-audit/ 2>/dev/null \
+            || find app/build/intermediates -path '*release*' -name AndroidManifest.xml -path '*merged_manifest*' -exec cp {} build/release-audit/ \; -quit
+          grep -E "uses-permission|uses-feature" build/release-audit/AndroidManifest.xml || true
+
+      - name: Upload release audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-audit
+          path: |
+            build/release-audit/
+            app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
