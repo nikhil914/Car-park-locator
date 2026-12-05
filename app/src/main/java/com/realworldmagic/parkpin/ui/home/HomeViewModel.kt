@@ -9,6 +9,7 @@ import com.realworldmagic.parkpin.data.AppSettings
 import com.realworldmagic.parkpin.data.ParkingRepository
 import com.realworldmagic.parkpin.data.SettingsRepository
 import com.realworldmagic.parkpin.domain.ParkingSpot
+import com.realworldmagic.parkpin.domain.reparkCopy
 import com.realworldmagic.parkpin.location.LocationProvider
 import com.realworldmagic.parkpin.location.captureBestFix
 import com.realworldmagic.parkpin.quicksave.WidgetUpdater
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,6 +55,11 @@ class HomeViewModel(
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    /** Most recent spot of any state (the active one, or the last one found). */
+    val lastSpot: StateFlow<ParkingSpot?> = repository.observeHistory()
+        .map { list -> list.maxByOrNull { it.savedAtMs } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _capture = MutableStateFlow(CaptureUiState())
     val capture: StateFlow<CaptureUiState> = _capture.asStateFlow()
@@ -131,6 +139,44 @@ class HomeViewModel(
             repository.clearActive()
             onSpotsChanged()
             _capture.update { it.copy(message = "Glad you found it!") }
+        }
+    }
+
+    /**
+     * Applies the "Add details" sheet to the active spot. [meterMinutes] null leaves the meter
+     * unchanged, 0 clears it.
+     */
+    fun saveQuickDetails(floor: String, note: String, meterMinutes: Int?) {
+        viewModelScope.launch {
+            val spot = repository.observeActiveSpot().first() ?: return@launch
+            val expires = when (meterMinutes) {
+                null -> spot.meterExpiresAtMs
+                0 -> null
+                else -> System.currentTimeMillis() + meterMinutes * 60_000L
+            }
+            val updated = spot.copy(
+                floorLabel = floor.trim().ifBlank { null },
+                note = note.trim(),
+                meterExpiresAtMs = expires,
+            )
+            repository.update(updated)
+            if (expires != null && expires > System.currentTimeMillis()) {
+                reminderScheduler.schedule(spot.id, expires, settings.value.meterReminderLeadMinutes)
+            } else if (spot.meterExpiresAtMs != null) {
+                reminderScheduler.cancel(spot.id)
+            }
+            onSpotsChanged()
+            _capture.update { it.copy(message = "Details saved") }
+        }
+    }
+
+    /** "Park here again": makes a fresh active spot at a past location (e.g. a regular garage). */
+    fun reparkAt(spot: ParkingSpot) {
+        viewModelScope.launch {
+            activeSpot.value?.let { if (it.meterExpiresAtMs != null) reminderScheduler.cancel(it.id) }
+            repository.saveNewSpot(spot.reparkCopy(System.currentTimeMillis()))
+            onSpotsChanged()
+            _capture.update { it.copy(message = "Saved at your previous spot", savedEvent = it.savedEvent + 1) }
         }
     }
 
