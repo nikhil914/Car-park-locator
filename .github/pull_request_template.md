@@ -21,7 +21,7 @@
 - [ ] `domain/` stays pure Kotlin (no `android.*` imports)
 - [ ] Works offline (airplane mode), except map tile download
 - [ ] No new network calls, analytics, or data leaving the device
-- [ ] New permissions are justified in `README.md` and `docs/PRIVACY.md`
+- [ ] New permissions are justified in `README.md` and `docs/PRIVACY_POLICY.md`
 - [ ] UI strings in `strings.xml`; TalkBack labels on new controls
 - [ ] Screenshots attached for UI changes
 

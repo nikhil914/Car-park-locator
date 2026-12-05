@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -52,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -197,11 +199,23 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
                     ) { Text("Delete") }
                 },
             )
+            val uriHandler = LocalUriHandler.current
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Lock, null) },
                 headlineContent = { Text("Privacy") },
                 supportingContent = {
-                    Text("Your data never leaves this device. No accounts, no analytics. GPS, compass and the saved spots stay on your phone.")
+                    Text(
+                        "Your spots, notes and photos stay on this phone. No accounts, ads or analytics. " +
+                            "The map loads tiles from OpenFreeMap, which sees your IP address and the area you view.",
+                    )
+                },
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.Policy, null) },
+                headlineContent = { Text("Privacy policy") },
+                supportingContent = { Text("Opens in your browser") },
+                trailingContent = {
+                    TextButton(onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } }) { Text("Open") }
                 },
             )
 
@@ -215,7 +229,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
                 leadingContent = { Icon(Icons.Filled.Map, null) },
                 headlineContent = { Text("Map data") },
                 supportingContent = {
-                    Text("Map tiles © OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). Tiles viewed online are cached for offline use.")
+                    Text("Map tiles by OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). Tiles viewed online are cached for offline use.")
                 },
             )
             ListItem(
@@ -247,3 +261,6 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
         )
     }
 }
+
+/** Public privacy policy (also linked from the Play listing). Change here when it moves to its own site. */
+const val PRIVACY_POLICY_URL = "https://github.com/nikhil914/Car-park-locator/blob/main/docs/PRIVACY_POLICY.md"
