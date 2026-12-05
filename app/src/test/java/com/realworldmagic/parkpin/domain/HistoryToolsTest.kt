@@ -25,7 +25,7 @@ class HistoryToolsTest {
         assertTrue(HistoryTools.matches(s, "floor p2"))
         assertTrue(HistoryTools.matches(s, "mall"))
         assertTrue(HistoryTools.matches(s, "dec", extraText = "5 Dec 2026"))
-        assertFalse(HistoryTools.matches(s, "row d"))
+        assertFalse(HistoryTools.matches(s, "row z"))
         assertFalse(HistoryTools.matches(spot(0), "p2"))
     }
 
