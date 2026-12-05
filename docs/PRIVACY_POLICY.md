@@ -1,9 +1,14 @@
+---
+title: ParkPin Privacy Policy
+permalink: /privacy/
+---
+
 # ParkPin Privacy Policy
 
-**Effective date:** [OWNER: set on publication]
+**Effective date:** 5 December 2026
 **App:** ParkPin: Where Did I Park? (Android package `com.realworldmagic.parkpin`)
-**Developer:** [OWNER: legal name or trader name], publishing as "Real-World Magic"
-**Contact:** [OWNER: support email] · <https://github.com/nikhil914/Car-park-locator/issues>
+**Developer:** nikhil914 (GitHub), publishing as "Real-World Magic"
+**Contact:** open an issue at <https://github.com/nikhil914/Car-park-locator/issues>
 
 This policy describes what ParkPin does with your data. It is based on the app's source code, which is public at <https://github.com/nikhil914/Car-park-locator>.
 
@@ -73,8 +78,8 @@ Data is kept in Android's app-private storage, which other apps cannot read. All
 
 ## Changes
 
-Changes are published at this address with a new effective date and noted in the release notes.
+This policy is published at <https://nikhil914.github.io/Car-park-locator/privacy/>. Changes are published at this address with a new effective date and noted in the release notes.
 
 ## Contact
 
-[OWNER: support email], or open an issue at <https://github.com/nikhil914/Car-park-locator/issues>.
+Open an issue at <https://github.com/nikhil914/Car-park-locator/issues>. For a private question, use the developer contact email on the ParkPin Google Play listing.

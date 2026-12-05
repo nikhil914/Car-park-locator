@@ -263,4 +263,4 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
 }
 
 /** Public privacy policy (also linked from the Play listing). Change here when it moves to its own site. */
-const val PRIVACY_POLICY_URL = "https://github.com/nikhil914/Car-park-locator/blob/main/docs/PRIVACY_POLICY.md"
+const val PRIVACY_POLICY_URL = "https://nikhil914.github.io/Car-park-locator/privacy/"

@@ -60,14 +60,14 @@ Rules checked: no "best" or "#1", no prices or promotions, no emoji or capitals 
 | Tags (pick up to 5 in Console) | Parking, Navigation, Utilities, Maps, GPS |
 | Email | [OWNER: support email] (required, shown publicly) |
 | Website | https://github.com/nikhil914/Car-park-locator |
-| Privacy policy | [OWNER: public URL of docs/PRIVACY_POLICY.md, for example GitHub Pages] |
+| Privacy policy | https://nikhil914.github.io/Car-park-locator/privacy/ (GitHub Pages, from docs/PRIVACY_POLICY.md) |
 
 ## Graphics checklist (OWNER ACTION)
 
 | Asset | Spec | Status |
 |---|---|---|
-| App icon | 512 x 512 PNG, 32-bit with alpha, max 1 MB | To make from `ic_launcher_foreground.xml` + background |
-| Feature graphic | 1024 x 500 PNG or JPEG, no alpha | To make |
+| App icon | 512 x 512 PNG, 32-bit with alpha, max 1 MB | Done: `docs/store/play-icon-512.png` (rendered from the launcher icon vectors) |
+| Feature graphic | 1024 x 500 PNG or JPEG, no alpha | Done: `docs/store/feature-graphic-1024x500.png` |
 | Phone screenshots | 2 to 8; aim for 4+ at 1080 px or more, 9:16 | Suggested: Home with a saved spot, Guide arrow, AR view, Map, History, Meter timer |
 | 7-inch and 10-inch tablet screenshots | Recommended, because target 36 runs resizable on large screens | Take after landscape testing |
 | Video | Optional YouTube URL | Optional |

@@ -245,7 +245,7 @@ OpenFreeMap terms (read 5 Dec 2026, <https://openfreemap.org/tos/>): offline dow
 | # | Requirement | Current state | Status | Fix |
 |---|---|---|---|---|
 | I-1 | `docs/PLAY_LISTING.md`: title ≤ 30, short ≤ 80, full ≤ 4000, assets, category, release notes | Drafted | OWNER ACTION (review) | `docs/PLAY_LISTING.md`. Title "ParkPin: Find My Parked Car" (27 characters). Category: Maps & Navigation. |
-| I-2 | Assets: 512 px icon, 1024x500 feature graphic, 2 to 8 phone screenshots, tablet screenshots (large screens are supported at target 36) | None | OWNER ACTION | Screenshots need a device or emulator run. I can script the emulator ones in CI. |
+| I-2 | Assets: 512 px icon, 1024x500 feature graphic, 2 to 8 phone screenshots, tablet screenshots (large screens are supported at target 36) | Icon and feature graphic done in `docs/store/`. Screenshots not done. | OWNER ACTION (screenshots) | Screenshots need a device or emulator run. I can script the emulator ones in CI. |
 | I-3 | `docs/PLAY_CONSOLE_ANSWERS.md` | Drafted | OWNER ACTION (review) | |
 | I-4 | EU DSA trader status (Console declaration from Nov 2026) | Unknown | OWNER ACTION | Console → Account details or Policy → Trader status. A free hobby app with no income is usually "not a trader". Your call. |
 | I-5 | Developer verification / package registration | Play-only distribution is registered automatically. **ParkPin is also on GitHub Releases.** Enforcement outside Play starts in Brazil, Indonesia, Singapore and Thailand (30 Sep 2026), then worldwide in 2027. | OWNER ACTION | In Play Console, register `com.realworldmagic.parkpin` and the GitHub signing key for distribution outside Play. Otherwise certified devices will block GitHub installs. |
@@ -262,11 +262,11 @@ OpenFreeMap terms (read 5 Dec 2026, <https://openfreemap.org/tos/>): offline dow
 ## 7. OWNER ACTION list (in order)
 
 1. **Review and merge** PR #1, then PR #2.
-2. **Fill the placeholders** marked `[OWNER: …]` in `docs/PRIVACY_POLICY.md` and `docs/PLAY_LISTING.md`: legal or trader name, support email, effective date. Decide account type and creation date, target ages, countries and DSA trader status.
+2. **Fill the placeholders** marked `[OWNER: …]` in `docs/PLAY_LISTING.md` (support email). The privacy policy names the developer as nikhil914 with GitHub issues as contact; change it if you want a legal name or email there. Decide account type and creation date, target ages, countries and DSA trader status.
 3. **Field test** the current APK on your phone (open lot, garage, airplane mode, permissions denied).
 4. **Make a new upload key** on your own machine. Keep it out of the chat. Add it as new GitHub secrets (Settings → Secrets and variables → Actions). Steps in `docs/RELEASING.md`.
 5. **Play Console → Create app** (`com.realworldmagic.parkpin`). Enrol in Play App Signing and upload the first .aab (from a `v…` tag) to Internal testing.
-6. **Host the privacy policy** (GitHub Pages) and paste the URL into Console → App content → Privacy policy. If the URL differs from the GitHub file, update `PRIVACY_POLICY_URL` in `SettingsScreen.kt`.
+6. **Turn on GitHub Pages** (Settings → Pages → Deploy from a branch → `main`, `/docs`) after merging, check <https://nikhil914.github.io/Car-park-locator/privacy/>, and paste that URL into Console → App content → Privacy policy. The app already links to it.
 7. **Console → App content** (answers in `docs/PLAY_CONSOLE_ANSWERS.md`): App access, Ads, Content rating, Target audience, Data safety, Government app, Financial features, Health, Advertising ID, **Foreground service permissions**, **Location permissions (by 27 Jan 2027)**.
 8. **Console → Store presence → Main store listing:** text from `PLAY_LISTING.md`, icon, feature graphic, screenshots.
 9. **Closed test** with at least 12 testers for 14 days (if the account rule applies), then **apply for production access**.
