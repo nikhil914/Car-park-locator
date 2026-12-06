@@ -150,6 +150,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          # A new tag must point at the commit that was built, not the default branch head.
+          target_commitish: ${{ github.sha }}
           files: |
             dist/*.apk
             dist/*.aab
