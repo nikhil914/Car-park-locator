@@ -69,7 +69,9 @@ class StoreScreenshotsTest {
             shot("01-home")
 
             clickText("Guide me back")
-            settle(6_000)
+            // Wait for the emulator's fake GPS fix to reach the guide (slower on some images).
+            device.wait(Until.gone(By.textContains("Waiting for GPS")), 45_000)
+            settle(4_000)
             shot("02-guide")
             device.pressBack()
             settle(1_500)
