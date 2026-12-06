@@ -1,0 +1,101 @@
+name: Store screenshots
+
+# Takes Google Play screenshots on a phone (1080x1920, 9:16) and a tablet emulator, then commits
+# them to docs/store/screenshots/ on the branch that ran the workflow. Heavy: manual only, plus
+# pushes to claude/** branches that change the screenshot test or this workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/store-screenshots.yml'
+      - 'scripts/store-screenshots.sh'
+      - 'app/src/androidTest/java/com/realworldmagic/parkpin/StoreScreenshotsTest.kt'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture (${{ matrix.device.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device:
+          - { name: phone, profile: pixel }
+          - { name: tablet, profile: pixel_tablet }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APKs
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Run emulator and capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.device.profile }}
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/store-screenshots.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.device.name }}
+          path: out/store-screenshots/
+          if-no-files-found: error
+          retention-days: 7
+
+  commit:
+    name: Commit screenshots
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: shots
+
+      - name: Commit to docs/store/screenshots
+        run: |
+          for d in phone tablet; do
+            mkdir -p docs/store/screenshots/$d
+            cp shots/screenshots-$d/*.png docs/store/screenshots/$d/
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/store/screenshots
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "docs(store): update Play screenshots [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
