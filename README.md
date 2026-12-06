@@ -23,7 +23,7 @@ No account. No ads. No analytics. Your parking spots never leave your phone.
 | 🗺️ | **Offline map** | Vector map (MapLibre + OpenFreeMap) with your position, your car and a straight-line path. Save the ~1 km area around your car for offline use, and list or delete saved areas. |
 | 🕘 | **History** | Past spots with time and notes. Re-guide to any of them or delete them. |
 | 📝 | **Notes, photo, meter reminder** | Add "Level P2, row C", a floor label, a photo of the pillar sign, and a parking-meter timer with a reminder notification before it expires. |
-| 🔒 | **Privacy first** | Everything is stored on-device. Location is used only while the app is open. See [PRIVACY.md](docs/PRIVACY.md). |
+| 🔒 | **Privacy first** | Everything is stored on-device. Location is used only while the app is open. See the [privacy policy](docs/PRIVACY_POLICY.md). |
 
 ## Screenshots
 

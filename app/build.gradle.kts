@@ -12,8 +12,10 @@ android {
         applicationId = "com.realworldmagic.parkpin"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI is the single source of both (see .github/workflows/release.yml and docs/RELEASING.md).
+        // Local builds fall back to 1 / "0.0.0-dev" so they can never be mistaken for a release.
+        versionCode = (findProperty("parkpin.versionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("parkpin.versionName") as String?) ?: "0.0.0-dev"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -21,6 +23,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            // MapLibre ships stripped .so files; this adds symbol tables to the bundle when any are present.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -29,6 +34,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    lint {
+        // Release gate: any lint error fails the build (CI runs lintRelease in release.yml).
+        abortOnError = true
+        checkReleaseBuilds = true
+        // Warnings stay visible in the report; promote these to errors because they crash or leak.
+        error += setOf("NewApi", "MissingPermission", "UnspecifiedRegisterReceiverFlag")
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true

@@ -1,6 +1,11 @@
 name: Release
 
-# Builds a release APK when a tag like v1.2.3 is pushed and attaches it to a GitHub Release.
+# Builds a release when a tag like v1.2.3 is pushed and attaches it to a GitHub Release:
+#   parkpin-<tag>.aab   Android App Bundle for Google Play (signed with the UPLOAD key)
+#   parkpin-<tag>.apk   installable APK for GitHub users
+#   mapping-<tag>.txt   R8 mapping for readable stack traces (Play also gets it inside the .aab)
+# versionCode = 100 + workflow run number (strictly increasing, never reused).
+# versionName = tag without a leading "v". See docs/RELEASING.md.
 #
 # Signing (optional). Add these repository secrets (Settings > Secrets and variables > Actions):
 #   KEYSTORE_BASE64    base64 of your .jks/.keystore file  (base64 -w0 release.jks)
@@ -30,6 +35,7 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  VERSION_CODE: ${{ github.run_number }}
 
 jobs:
   release:
@@ -70,8 +76,19 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Version
+        id: version
+        run: |
+          code=$((100 + VERSION_CODE))
+          name="${RELEASE_TAG#v}"
+          echo "args=-Pparkpin.versionCode=$code -Pparkpin.versionName=$name" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$code versionName=$name"
+
       - name: Unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Lint (release, blocking)
+        run: ./gradlew --no-daemon ${{ steps.version.outputs.args }} :app:lintRelease
 
       - name: Assemble release (signed)
         if: steps.keystore.outputs.signed == 'true'
@@ -81,7 +98,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon :app:assembleRelease \
+          ./gradlew --no-daemon ${{ steps.version.outputs.args }} :app:assembleRelease :app:bundleRelease \
             -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
@@ -89,12 +106,12 @@ jobs:
 
       - name: Assemble release (unsigned)
         if: steps.keystore.outputs.signed != 'true'
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon ${{ steps.version.outputs.args }} :app:assembleRelease :app:bundleRelease
 
       # Without a release keystore, also ship a debug-signed APK so testers can install it.
       - name: Assemble debug (installable fallback)
         if: steps.keystore.outputs.signed != 'true'
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon ${{ steps.version.outputs.args }} :app:assembleDebug
 
       - name: Collect APK
         id: apk
@@ -110,12 +127,33 @@ jobs:
           if [ "${{ steps.keystore.outputs.signed }}" != "true" ]; then
             cp app/build/outputs/apk/debug/app-debug.apk "dist/parkpin-${RELEASE_TAG}-debug.apk"
           fi
+          cp app/build/outputs/bundle/release/*.aab "dist/parkpin-${RELEASE_TAG}.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-${RELEASE_TAG}.txt"
+
+      - name: Check 16 KB alignment
+        run: |
+          ZIPALIGN=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)zipalign
+          for apk in dist/*.apk; do
+            "$ZIPALIGN" -c -P 16 -v 4 "$apk" | tail -n 2
+          done
+
+      - name: Keep bundle and mapping as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ env.RELEASE_TAG }}
+          path: |
+            dist/*.aab
+            dist/mapping-*.txt
+          retention-days: 90
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/*.aab
+            dist/mapping-*.txt
           generate_release_notes: true
           prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
 

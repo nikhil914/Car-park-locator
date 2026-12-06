@@ -14,7 +14,7 @@ import androidx.work.WorkManager
  * (CompanionDeviceManager presence, API 33+). Both may fire for one event; [QuickSavePrefs] debounces.
  *
  * Strategy (most to least automatic):
- *  1. Background location ("Allow all the time") granted, or API < 30 (no while-in-use restriction):
+ *  1. Background location ("Allow all the time", API 29+) granted. ParkPin does not request it today:
  *     start [QuickSaveService]. Allowed from the background on API < 31, or on 31+ when the app is
  *     exempt (CDM association + REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND,
  *     battery-optimisation exemption, ...).
@@ -41,8 +41,12 @@ object CarDisconnectHandler {
             QuickSaveNotifications.postPermissionNeeded(app)
             return
         }
+        // Google Play's location policy: a location foreground service may only continue a direct
+        // user action. A Bluetooth disconnect is not one, so without "Allow all the time" (which
+        // ParkPin does not request) every API level asks with a one-tap notification. Before API 29
+        // foreground location used to imply background access; that no longer counts here.
         val canUseLocationInBackground =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.R || QuickSavePermissions.hasBackgroundLocation(app)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && QuickSavePermissions.hasBackgroundLocation(app)
         if (!canUseLocationInBackground) {
             QuickSaveNotifications.postTapToSave(app, carDisconnected = true)
             return
