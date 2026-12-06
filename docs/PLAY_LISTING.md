@@ -60,7 +60,7 @@ Rules checked: no "best" or "#1", no prices or promotions, no emoji or capitals 
 | Tags (pick up to 5 in Console) | Parking, Navigation, Utilities, Maps, GPS |
 | Email | [OWNER: support email] (required, shown publicly) |
 | Website | https://github.com/nikhil914/Car-park-locator |
-| Privacy policy | https://nikhil914.github.io/Car-park-locator/privacy/ (GitHub Pages, from docs/PRIVACY_POLICY.md) |
+| Privacy policy | https://nikhil914.github.io/parkpin/privacy/ (source: `parkpin/privacy/index.html` in the nikhil914.github.io repo) |
 
 ## Graphics checklist (OWNER ACTION)
 
@@ -68,8 +68,8 @@ Rules checked: no "best" or "#1", no prices or promotions, no emoji or capitals 
 |---|---|---|
 | App icon | 512 x 512 PNG, 32-bit with alpha, max 1 MB | Done: `docs/store/play-icon-512.png` (rendered from the launcher icon vectors) |
 | Feature graphic | 1024 x 500 PNG or JPEG, no alpha | Done: `docs/store/feature-graphic-1024x500.png` |
-| Phone screenshots | 2 to 8; aim for 4+ at 1080 px or more, 9:16 | Suggested: Home with a saved spot, Guide arrow, AR view, Map, History, Meter timer |
-| 7-inch and 10-inch tablet screenshots | Recommended, because target 36 runs resizable on large screens | Take after landscape testing |
+| Phone screenshots | 2 to 8; aim for 4+ at 1080 px or more, 9:16 | Done: `docs/store/screenshots/phone/` (5 at 1080 x 1920: Home, Guide, Map, History, Settings). Captured on an API 36 emulator by the "Store screenshots" workflow; re-run it after UI changes. |
+| 7-inch and 10-inch tablet screenshots | Recommended, because target 36 runs resizable on large screens | Done: `docs/store/screenshots/tablet/` (4 at 2560 x 1600 landscape: Home, Map, History, Settings). The tablet emulator has no GPS fix, so there is no Guide shot. |
 | Video | Optional YouTube URL | Optional |
 
 Screenshots must show the real app. Do not use device frames with promotional text that covers more than 20% of the image.

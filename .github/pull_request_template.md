@@ -21,7 +21,7 @@
 - [ ] `domain/` stays pure Kotlin (no `android.*` imports)
 - [ ] Works offline (airplane mode), except map tile download
 - [ ] No new network calls, analytics, or data leaving the device
-- [ ] New permissions are justified in `README.md` and `docs/PRIVACY_POLICY.md`
+- [ ] New permissions are justified in `README.md` and the privacy policy (https://nikhil914.github.io/parkpin/privacy/, source in the nikhil914.github.io repo)
 - [ ] UI strings in `strings.xml`; TalkBack labels on new controls
 - [ ] Screenshots attached for UI changes
 

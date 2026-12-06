@@ -7,11 +7,9 @@
 - `versionName` = the tag without a leading `v`. Use semantic versions: `v1.0.0`, `v1.0.1-beta.1`.
 - Local builds are `1` / `0.0.0-dev` and must never be uploaded.
 
-## Privacy policy site (GitHub Pages)
+## Privacy policy
 
-The privacy policy is published from `docs/` at <https://nikhil914.github.io/Car-park-locator/privacy/>. The app (`PRIVACY_POLICY_URL` in `SettingsScreen.kt`) and the Play listing use this URL. `docs/_config.yml` publishes only `index.md` and `PRIVACY_POLICY.md`.
-
-Turn it on once: GitHub repo **Settings > Pages > Build and deployment > Source: Deploy from a branch > Branch: `main`, folder `/docs` > Save**. The first build takes a minute or two. Open the URL above to check it. Edit `docs/PRIVACY_POLICY.md` and merge to `main` to update the page.
+The privacy policy is at <https://nikhil914.github.io/parkpin/privacy/>. Its source is `parkpin/privacy/index.html` in the `nikhil914/nikhil914.github.io` repository, which publishes from `main`. The app (`PRIVACY_POLICY_URL` in `SettingsScreen.kt`) and the Play listing use this URL. When the app's data use changes (a new permission, SDK or network call), update that page and its "Last updated" date in the same release.
 
 ## Signing
 
