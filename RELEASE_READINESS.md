@@ -74,7 +74,7 @@ Status key: **PASS** meets the requirement. **FIX** needs a code or CI change. *
 | REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE, REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND | app | no | Car presence through CompanionDeviceManager (33+) | PASS (see B-3) |
 | RECEIVE_BOOT_COMPLETED | app + WorkManager | no | Re-arm the meter reminder after a reboot | PASS |
 | INTERNET, ACCESS_NETWORK_STATE | app + MapLibre/WorkManager | no | Map tiles, offline banner | PASS |
-| ACCESS_WIFI_STATE | **library** (MapLibre `android-sdk`) | no | Not used | **Fixed** [4485916](https://github.com/nikhil914/Car-park-locator/commit/4485916): the OpenGL artifact does not declare it (checked in the CI merged manifest) |
+| ACCESS_WIFI_STATE | **library** (still in the v1.0.1 merged manifest) | no | Not used by app code. Normal install-time permission; no Play declaration. | PASS (could be removed with `tools:node="remove"` after a device check) |
 | VIBRATE, WAKE_LOCK | app + WorkManager | no | Haptics; WorkManager | PASS |
 | `com.realworldmagic.parkpin.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | androidx.core | signature | Internal to the app | PASS |
 | `com.google.android.gms.permission.AD_ID` | not present | | No ads SDK | PASS. Answer "No" to the Advertising ID question. |
