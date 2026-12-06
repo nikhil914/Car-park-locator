@@ -4,7 +4,7 @@ Drafted 5 December 2026. Console path for most items: **Policy and programmes > 
 
 | Section | Draft answer | Notes |
 |---|---|---|
-| **Privacy policy** | https://nikhil914.github.io/Car-park-locator/privacy/ | Served by GitHub Pages from `docs/PRIVACY_POLICY.md` once Pages is turned on (see `docs/RELEASING.md`). The same URL is in the app (`SettingsScreen.kt`, `PRIVACY_POLICY_URL`). |
+| **Privacy policy** | https://nikhil914.github.io/parkpin/privacy/ | Hosted on the nikhil914.github.io site (`parkpin/privacy/index.html`). The same URL is in the app (`SettingsScreen.kt`, `PRIVACY_POLICY_URL`). |
 | **App access** | "All functionality is available without special access." | Reviewer note: "No login. Tap 'I parked here' on Home to save a spot. Walk or use a mock-location app to see guidance. AR view: Guide > AR (needs camera). Quick save: add the 'Save parking' Quick Settings tile or widget from Settings > Quick save." |
 | **Ads** | No, my app does not contain ads. | No ads SDK in the dependency tree. |
 | **Content rating** (IARC questionnaire) | Category: Utility, productivity, communication or other. Violence, sexuality, language, controlled substances, gambling: all No. User interaction: users do not interact or exchange content. Shares user location with other users: **No**. Digital purchases: No. | Expected result: Everyone / PEGI 3 / USK 0. Location sharing is only through the system share sheet, started by the user. |

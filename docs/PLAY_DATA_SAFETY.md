@@ -1,6 +1,6 @@
 # Play Console: Data safety form (draft)
 
-Console path: **Policy and programmes > App content > Data safety**. Drafted 5 December 2026 from the code at the head of the release branch. Re-check this file whenever a dependency, permission or network call changes. It must match `docs/PRIVACY_POLICY.md`.
+Console path: **Policy and programmes > App content > Data safety**. Drafted 5 December 2026 from the code at the head of the release branch. Re-check this file whenever a dependency, permission or network call changes. It must match the privacy policy at https://nikhil914.github.io/parkpin/privacy/.
 
 ## How Google defines the terms
 
