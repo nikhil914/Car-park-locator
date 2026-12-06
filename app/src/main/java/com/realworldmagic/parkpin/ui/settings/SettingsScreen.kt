@@ -1,18 +1,26 @@
 package com.realworldmagic.parkpin.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.WbSunny
@@ -25,7 +33,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -39,12 +51,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.realworldmagic.parkpin.data.ThemeMode
+import com.realworldmagic.parkpin.ui.util.ExportFormat
+import com.realworldmagic.parkpin.ui.util.appVersionName
+import com.realworldmagic.parkpin.ui.util.shareHistoryExport
 import kotlinx.coroutines.launch
 
 private val LeadOptions = listOf(5, 10, 15, 30)
+
+@Composable
+private fun SettingsSectionHeader(title: String) {
+    Text(
+        title.uppercase(),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -53,18 +82,75 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
     var confirmDelete by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val version = remember { appVersionName(context) }
+
+    fun export(format: ExportFormat) {
+        vm.loadHistoryForExport { spots ->
+            if (spots.isEmpty()) scope.launch { snackbar.showSnackbar("Nothing to export yet") }
+            else shareHistoryExport(context, spots, format)
+        }
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Settings") }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            SettingsSectionHeader("Appearance")
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.DarkMode, null) },
+                headlineContent = { Text("Theme") },
+                supportingContent = {
+                    val modes = ThemeMode.entries
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        modes.forEachIndexed { i, mode ->
+                            SegmentedButton(
+                                selected = s.themeMode == mode,
+                                onClick = { vm.setThemeMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = modes.size),
+                            ) {
+                                Text(
+                                    when (mode) {
+                                        ThemeMode.SYSTEM -> "System"
+                                        ThemeMode.LIGHT -> "Light"
+                                        ThemeMode.DARK -> "Dark"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                ListItem(
+                    leadingContent = { Icon(Icons.Filled.Palette, null) },
+                    headlineContent = { Text("Wallpaper colors") },
+                    supportingContent = { Text("Use your phone's Material You colors instead of ParkPin's") },
+                    trailingContent = { Switch(checked = s.dynamicColor, onCheckedChange = vm::setDynamicColor) },
+                )
+            }
+
+            SettingsSectionHeader("Guidance")
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Straighten, null) },
                 headlineContent = { Text("Metric units") },
                 supportingContent = { Text(if (s.useMetric) "Meters / kilometers" else "Feet / miles") },
                 trailingContent = { Switch(checked = s.useMetric, onCheckedChange = vm::setUseMetric) },
             )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.ViewInAr, null) },
+                headlineContent = { Text("AR guide") },
+                supportingContent = { Text("Show the camera-based AR view") },
+                trailingContent = { Switch(checked = s.arEnabled, onCheckedChange = vm::setArEnabled) },
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.WbSunny, null) },
+                headlineContent = { Text("Keep screen on while guiding") },
+                trailingContent = { Switch(checked = s.keepScreenOn, onCheckedChange = vm::setKeepScreenOn) },
+            )
+
+            SettingsSectionHeader("Reminders")
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Notifications, null) },
                 headlineContent = { Text("Meter reminder") },
@@ -83,20 +169,23 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
                     }
                 },
             )
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.ViewInAr, null) },
-                headlineContent = { Text("AR guide") },
-                supportingContent = { Text("Show the camera-based AR view") },
-                trailingContent = { Switch(checked = s.arEnabled, onCheckedChange = vm::setArEnabled) },
-            )
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.WbSunny, null) },
-                headlineContent = { Text("Keep screen on while guiding") },
-                trailingContent = { Switch(checked = s.keepScreenOn, onCheckedChange = vm::setKeepScreenOn) },
-            )
-            HorizontalDivider()
+
             QuickSaveSettingsSection(showMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } })
-            HorizontalDivider()
+
+            SettingsSectionHeader("Your data")
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.FileDownload, null) },
+                headlineContent = { Text("Export history") },
+                supportingContent = {
+                    Column {
+                        Text("Share your saved spots as a spreadsheet (CSV) or map waypoints (GPX)")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            OutlinedButton(onClick = { export(ExportFormat.CSV) }) { Text("CSV") }
+                            OutlinedButton(onClick = { export(ExportFormat.GPX) }) { Text("GPX") }
+                        }
+                    }
+                },
+            )
             ListItem(
                 leadingContent = { Icon(Icons.Filled.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                 headlineContent = { Text("Delete all history") },
@@ -108,13 +197,19 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
                     ) { Text("Delete") }
                 },
             )
-            HorizontalDivider()
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Lock, null) },
                 headlineContent = { Text("Privacy") },
                 supportingContent = {
                     Text("Your data never leaves this device. No accounts, no analytics. GPS, compass and the saved spots stay on your phone.")
                 },
+            )
+
+            SettingsSectionHeader("About")
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.PlayCircle, null) },
+                headlineContent = { Text("Show the intro again") },
+                trailingContent = { TextButton(onClick = vm::replayIntro) { Text("Show") } },
             )
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Map, null) },
@@ -124,11 +219,13 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
                 },
             )
             ListItem(
+                leadingContent = { Icon(Icons.Filled.Info, null) },
                 headlineContent = { Text("About ParkPin") },
                 supportingContent = {
-                    Text("Where Did I Park? An offline car locator. Part of the Real-World Magic AR Toolbox.")
+                    Text("Version $version. Where Did I Park? An offline car locator. Part of the Real-World Magic AR Toolbox.")
                 },
             )
+            HorizontalDivider(Modifier.padding(top = 8.dp))
         }
     }
 

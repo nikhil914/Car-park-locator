@@ -43,3 +43,14 @@
 - Battery: guidance updates only while screen visible; no background location by default
 - Privacy: data never leaves device; no analytics; export/delete all
 - Accessibility: TalkBack announces distance + clock direction ("car at 2 o'clock, 40 m")
+
+## Phase 6 — UI/UX refresh ("Night Garage" v2, see docs/UX_RESEARCH.md)
+- [x] Theme mode (System/Light/Dark), wallpaper-color toggle, softer shapes, status color ramp
+- [x] First-run intro (3 pages, replay from Settings)
+- [x] Home hero: live "parked for", floor badge, meter ring, action tiles, stale-spot (48 h) banner, last-spot card
+- [x] "Add details" sheet after saving (floor chips, meter presets, note)
+- [x] History: search, day groups, stats, "parked here again", share
+- [x] Export history as CSV / GPX via the share sheet
+- [x] Settings in sections + About (version, replay intro)
+- [ ] Favorites / labels, session duration, multiple vehicles (need Room v2 migration)
+- [ ] Meter Live Update notification, widget redesign, localization

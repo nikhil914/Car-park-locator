@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -33,9 +36,15 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +65,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,30 +78,36 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.foundation.clickable
 import com.realworldmagic.parkpin.data.AppSettings
 import com.realworldmagic.parkpin.domain.GeoMath
 import com.realworldmagic.parkpin.domain.ParkingSpot
+import com.realworldmagic.parkpin.domain.ParkingTimes
 import com.realworldmagic.parkpin.ui.components.AccuracyBadge
 import com.realworldmagic.parkpin.ui.components.LocationPermissions
-import com.realworldmagic.parkpin.ui.components.MeterCountdownChip
+import com.realworldmagic.parkpin.ui.components.MeterRing
 import com.realworldmagic.parkpin.ui.components.hasAnyPermission
+import com.realworldmagic.parkpin.ui.theme.StatusSoon
 import com.realworldmagic.parkpin.ui.util.formatAgo
 import com.realworldmagic.parkpin.ui.util.formatTime
 import com.realworldmagic.parkpin.ui.util.openAppSettings
+import com.realworldmagic.parkpin.ui.util.shareSpot
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,6 +119,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val spot by viewModel.activeSpot.collectAsStateWithLifecycle()
+    val lastSpot by viewModel.lastSpot.collectAsStateWithLifecycle()
     val capture by viewModel.capture.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -111,6 +129,10 @@ fun HomeScreen(
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
     var confirmFound by rememberSaveable { mutableStateOf(false) }
     var confirmReplace by rememberSaveable { mutableStateOf(false) }
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    var staleDismissedFor by rememberSaveable { mutableLongStateOf(0L) }
+    // Save events already reacted to, so rotation / returning to Home does not replay them.
+    var handledSaveEvent by rememberSaveable { mutableIntStateOf(capture.savedEvent) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -130,12 +152,25 @@ fun HomeScreen(
     }
 
     LaunchedEffect(capture.savedEvent) {
-        if (capture.savedEvent > 0) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (capture.savedEvent > handledSaveEvent) {
+            handledSaveEvent = capture.savedEvent
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            showDetails = true
+        }
     }
     LaunchedEffect(capture.message) {
         capture.message?.let {
             snackbar.showSnackbar(it)
             viewModel.messageShown()
+        }
+    }
+
+    // Ticks the "parked for" readout; minute resolution is enough.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(15_000L)
         }
     }
 
@@ -145,8 +180,8 @@ fun HomeScreen(
                 Column {
                     Text("ParkPin", fontWeight = FontWeight.Black)
                     Text(
-                        "Real-World Magic",
-                        style = MaterialTheme.typography.labelSmall,
+                        if (spot != null) "Your car is saved" else "Where did I park?",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -163,28 +198,28 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val current = spot
-            Spacer(Modifier.height(if (current == null) 48.dp else 8.dp))
-            ParkButton(
-                capturing = capture.capturing,
-                liveAccuracyM = capture.liveAccuracyM,
-                useMetric = settings.useMetric,
-                size = if (current == null) 240.dp else 150.dp,
-                onClick = {
-                    when {
-                        capture.capturing -> viewModel.cancelCapture()
-                        current != null -> confirmReplace = true
-                        else -> startSave()
-                    }
-                },
-            )
-            Spacer(Modifier.height(16.dp))
-            if (current == null) {
+            if (current == null || capture.capturing) {
+                Spacer(Modifier.height(if (current == null) 32.dp else 8.dp))
+                ParkButton(
+                    capturing = capture.capturing,
+                    liveAccuracyM = capture.liveAccuracyM,
+                    useMetric = settings.useMetric,
+                    size = 240.dp,
+                    onClick = {
+                        when {
+                            capture.capturing -> viewModel.cancelCapture()
+                            current != null -> confirmReplace = true
+                            else -> startSave()
+                        }
+                    },
+                )
+                Spacer(Modifier.height(16.dp))
                 Text(
                     if (capture.capturing) "Getting the best GPS fix…" else "Tap when you leave your car",
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "Works offline: GPS and compass only. Nothing leaves your phone.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -203,32 +238,71 @@ fun HomeScreen(
                 }
             }
             AnimatedVisibility(capture.lastSaveMock && current != null) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Mock location detected. The saved position may not be where your car really is.",
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-            }
-            if (current != null) {
-                ActiveSpotCard(
-                    spot = current,
-                    settings = settings,
-                    onGuide = { onGuide(current.id) },
-                    onAr = { onAr(current.id) },
-                    onMap = { onMap(current.id) },
-                    onEdit = { onEdit(current.id) },
-                    onFound = { confirmFound = true },
+                Banner(
+                    icon = Icons.Filled.Warning,
+                    text = "Mock location detected. The saved position may not be where your car really is.",
+                    container = MaterialTheme.colorScheme.errorContainer,
+                    content = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
+            if (current != null) {
+                val stale = ParkingTimes.isStale(current.savedAtMs, now) && staleDismissedFor != current.id
+                AnimatedVisibility(stale) {
+                    StaleBanner(
+                        savedAtMs = current.savedAtMs,
+                        onStillHere = { staleDismissedFor = current.id },
+                        onFound = { confirmFound = true },
+                    )
+                }
+                ParkedHero(spot = current, settings = settings, nowMs = now, onEdit = { onEdit(current.id) })
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { onGuide(current.id) },
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Icon(Icons.Filled.Explore, null)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Guide me back", style = MaterialTheme.typography.titleLarge)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionTile(Icons.Filled.Map, "Map", Modifier.weight(1f)) { onMap(current.id) }
+                    if (settings.arEnabled) ActionTile(Icons.Filled.ViewInAr, "AR view", Modifier.weight(1f)) { onAr(current.id) }
+                    ActionTile(Icons.Filled.Share, "Share", Modifier.weight(1f)) { shareSpot(context, current) }
+                    ActionTile(Icons.Filled.Edit, "Details", Modifier.weight(1f)) { onEdit(current.id) }
+                }
+                Spacer(Modifier.height(12.dp))
+                FilledTonalButton(onClick = { confirmFound = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(8.dp)); Text("Found my car")
+                }
+                TextButton(onClick = { confirmReplace = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Filled.AddLocationAlt, null); Spacer(Modifier.width(6.dp)); Text("Parked somewhere else? Save a new spot")
+                }
+            } else if (!capture.capturing) {
+                Spacer(Modifier.height(24.dp))
+                lastSpot?.let { last ->
+                    LastSpotCard(last, onRepark = { viewModel.reparkAt(last) }, onGuide = { onGuide(last.id) })
+                    Spacer(Modifier.height(12.dp))
+                }
+                TipsCard()
+            }
         }
+    }
+
+    if (showDetails && spot != null) {
+        QuickDetailsSheet(
+            spot = spot!!,
+            onDismiss = { showDetails = false },
+            onSave = { floor, note, meter ->
+                showDetails = false
+                viewModel.saveQuickDetails(floor, note, meter)
+            },
+            onMore = {
+                showDetails = false
+                spot?.let { onEdit(it.id) }
+            },
+        )
     }
 
     if (confirmFound) {
@@ -347,69 +421,208 @@ private fun ParkButton(
     }
 }
 
+
+/** Gradient hero: car, "parked for", floor badge, note, accuracy and meter ring. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActiveSpotCard(
-    spot: ParkingSpot,
-    settings: AppSettings,
-    onGuide: () -> Unit,
-    onAr: () -> Unit,
-    onMap: () -> Unit,
-    onEdit: () -> Unit,
-    onFound: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+private fun ParkedHero(spot: ParkingSpot, settings: AppSettings, nowMs: Long, onEdit: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primaryContainer
+    val secondary = MaterialTheme.colorScheme.secondaryContainer
+    val on = MaterialTheme.colorScheme.onPrimaryContainer
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(Brush.linearGradient(listOf(primary, secondary)))
+            .padding(20.dp)
     ) {
-        Column(Modifier.padding(20.dp)) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.DirectionsCar, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text("Your car", style = MaterialTheme.typography.titleLarge)
+                Box(
+                    Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.DirectionsCar, null, tint = MaterialTheme.colorScheme.onPrimary) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Your car", style = MaterialTheme.typography.titleLarge, color = on, modifier = Modifier.semantics { heading() })
+                    Text(
+                        "Parked for ${ParkingTimes.elapsedText(spot.savedAtMs, nowMs)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = on,
+                    )
+                    Text(
+                        "Saved ${formatTime(spot.savedAtMs)} · ${formatAgo(spot.savedAtMs, nowMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = on.copy(alpha = 0.8f),
+                    )
+                }
+                spot.floorLabel?.takeIf { it.isNotBlank() }?.let { FloorBadge(it) }
             }
-            Spacer(Modifier.height(4.dp))
+            if (spot.note.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(spot.note, style = MaterialTheme.typography.bodyLarge, color = on, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccuracyBadge(spot.accuracyM, settings.useMetric)
+                    if (spot.meterExpiresAtMs == null) {
+                        Surface(
+                            onClick = onEdit,
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Schedule, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add meter timer", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                spot.meterExpiresAtMs?.let { expires ->
+                    Spacer(Modifier.width(8.dp))
+                    MeterRing(
+                        startMs = spot.savedAtMs,
+                        expiresAtMs = expires,
+                        size = 104.dp,
+                        modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "edit meter", onClick = onEdit),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloorBadge(floor: String) {
+    Column(
+        Modifier
+            .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Floor $floor" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Filled.Layers, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        Text(
+            floor,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 72.dp),
+        )
+    }
+}
+
+@Composable
+private fun ActionTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.heightIn(min = 76.dp),
+    ) {
+        Column(
+            Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Banner(icon: ImageVector, text: String, container: Color, content: Color) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = container),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = content)
+            Spacer(Modifier.width(10.dp))
+            Text(text, color = content)
+        }
+    }
+}
+
+@Composable
+private fun StaleBanner(savedAtMs: Long, onStillHere: () -> Unit, onFound: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = StatusSoon.copy(alpha = 0.18f)),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.History, null, tint = StatusSoon)
+                Spacer(Modifier.width(10.dp))
+                Text("Still parked here?", style = MaterialTheme.typography.titleMedium)
+            }
             Text(
-                "Saved ${formatTime(spot.savedAtMs)} · ${formatAgo(spot.savedAtMs)}",
+                "This spot was saved ${formatAgo(savedAtMs)}. If you've moved the car, mark it found.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (spot.note.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(spot.note, style = MaterialTheme.typography.bodyLarge)
-            }
-            spot.floorLabel?.takeIf { it.isNotBlank() }?.let {
-                Text("Floor $it", style = MaterialTheme.typography.bodyLarge)
-            }
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AccuracyBadge(spot.accuracyM, settings.useMetric)
-                spot.meterExpiresAtMs?.let { MeterCountdownChip(it, onClick = onEdit) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onGuide, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Icon(Icons.Filled.Explore, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Guide me back", style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (settings.arEnabled) {
-                    FilledTonalButton(onClick = onAr) {
-                        Icon(Icons.Filled.ViewInAr, null); Spacer(Modifier.width(6.dp)); Text("AR")
-                    }
-                }
-                FilledTonalButton(onClick = onMap) {
-                    Icon(Icons.Filled.Map, null); Spacer(Modifier.width(6.dp)); Text("Map")
-                }
-                FilledTonalButton(onClick = onEdit) {
-                    Icon(Icons.Filled.Edit, null); Spacer(Modifier.width(6.dp)); Text("Edit")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onFound, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(6.dp)); Text("Found my car")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onStillHere) { Text("Still here") }
+                TextButton(onClick = onFound) { Text("I moved it") }
             }
         }
+    }
+}
+
+@Composable
+private fun LastSpotCard(spot: ParkingSpot, onRepark: () -> Unit, onGuide: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Last time", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            val details = listOfNotNull(
+                spot.floorLabel?.takeIf { it.isNotBlank() }?.let { "Floor $it" },
+                spot.note.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            Text("Parked ${formatAgo(spot.savedAtMs)}", style = MaterialTheme.typography.titleMedium)
+            if (details.isNotEmpty()) {
+                Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onRepark) {
+                    Icon(Icons.Filled.Replay, null); Spacer(Modifier.width(6.dp)); Text("Parked there again")
+                }
+                TextButton(onClick = onGuide) { Text("Guide") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TipsCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Tips", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Tip(Icons.Filled.Layers, "In a garage? Add the floor right after saving. ParkPin also estimates it with the barometer.")
+            Tip(Icons.Filled.Schedule, "Set a meter timer to get a reminder before it runs out.")
+            Tip(Icons.Filled.DirectionsCar, "Add the Quick Settings tile or widget to save without opening the app.")
+        }
+    }
+}
+
+@Composable
+private fun Tip(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
