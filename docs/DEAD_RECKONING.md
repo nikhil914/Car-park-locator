@@ -81,15 +81,14 @@ Notes:
 - Arrival detection should keep using the fused accuracy, so a growing PDR uncertainty
   widens the arrival radius in the same way as poor GPS.
 
-## Permission: `ACTIVITY_RECOGNITION`
+## Step source: accelerometer, no permission
 
-On Android 10 (API 29) and later, step sensors need the **runtime** permission
-`android.permission.ACTIVITY_RECOGNITION`. On API 26–28 they need no permission.
+Steps are counted from `Sensor.TYPE_ACCELEROMETER` by `domain/AccelStepDetector.kt` (magnitude,
+gravity removal, low-pass, hysteresis, at most one step per 280 ms). ParkPin does **not** use
+`TYPE_STEP_DETECTOR`: on Android 10+ it needs `ACTIVITY_RECOGNITION`, which Google Play treats as
+a health permission and flagged on the first upload (6 Dec 2026). The manifest removes that
+permission with `tools:node="remove"` so no library can add it back.
 
-- **Manifest.** `app/src/main/AndroidManifest.xml` declares
-  `<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />`.
-- **Runtime.** Request `StepSensor.requiredPermission` (null below API 29). For example,
-  wrap the indoor mode in `PermissionGate(listOf(it))`.
-- **When the permission is missing.** `stepEvents()` completes immediately and guidance
+- **When there is no accelerometer.** `stepEvents()` completes immediately and guidance
   uses GPS only, so the feature degrades without breaking guidance.
 - **Privacy.** Steps are counted on the device only. They are never stored or sent.

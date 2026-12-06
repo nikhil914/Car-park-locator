@@ -1,15 +1,12 @@
 package com.realworldmagic.parkpin.sensors
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Build
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
+import com.realworldmagic.parkpin.domain.AccelStepDetector
 import com.realworldmagic.parkpin.domain.StepEvent
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -17,53 +14,52 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 
 /**
- * Hardware step detector (`Sensor.TYPE_STEP_DETECTOR`): one [StepEvent] per detected step,
- * for pedestrian dead reckoning (see domain/DeadReckoning.kt and docs/DEAD_RECKONING.md).
+ * Step events for pedestrian dead reckoning (see domain/DeadReckoning.kt and docs/DEAD_RECKONING.md),
+ * counted from the accelerometer by [AccelStepDetector].
  *
- * On Android 10 (API 29)+ step sensors require the **runtime** permission
- * `android.permission.ACTIVITY_RECOGNITION` (declared in the manifest and requested at runtime);
- * without it the sensor delivers no events, so [stepEvents] completes immediately instead.
- * On API 26–28 no runtime permission is needed.
+ * ParkPin deliberately does not use Android's step-detector sensor: on Android 10+ it needs the
+ * ACTIVITY_RECOGNITION permission, which Google Play treats as a health permission. The
+ * accelerometer needs no permission, so step tracking works on every device that has one.
  *
  * Steps are not conflated: every step matters for distance, so events are buffered.
  */
 class StepSensor(context: Context) {
-    private val appContext = context.applicationContext
-    private val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val detector: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+    private val sensorManager = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val accelerometer: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
-    /** True when the device has a step-detector sensor. */
-    val isAvailable: Boolean get() = detector != null
+    /** True when the device has an accelerometer. */
+    val isAvailable: Boolean get() = accelerometer != null
 
-    /** True when no runtime permission is needed or it has been granted. */
-    fun hasPermission(): Boolean = requiredPermission?.let {
-        ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
-    } ?: true
+    /** No runtime permission is needed for the accelerometer. Kept for callers. */
+    fun hasPermission(): Boolean = true
 
-    /** Usable right now: sensor present and permission granted. */
-    val canDetectSteps: Boolean get() = isAvailable && hasPermission()
+    /** Usable right now. */
+    val canDetectSteps: Boolean get() = isAvailable
 
     /**
      * Step events with wall-clock timestamps (sensor elapsed-realtime converted to epoch millis,
      * so they compare with [com.realworldmagic.parkpin.domain.LocationFix.timeMs]).
-     * Completes immediately when the sensor is missing or permission is not granted.
+     * Completes immediately when there is no accelerometer.
      */
     fun stepEvents(): Flow<StepEvent> = callbackFlow {
-        val sensor = detector
-        if (sensor == null || !hasPermission()) {
+        val sensor = accelerometer
+        if (sensor == null) {
             close()
             return@callbackFlow
         }
+        val detector = AccelStepDetector()
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                // Each event's value is 1.0 for one step.
-                val count = event.values.firstOrNull()?.toInt()?.coerceAtLeast(1) ?: 1
-                trySend(StepEvent(timeMs = toWallClockMs(event.timestamp), count = count))
+                val v = event.values
+                if (v.size < 3) return
+                val timeMs = toWallClockMs(event.timestamp)
+                if (detector.onSample(timeMs, v[0], v[1], v[2])) trySend(StepEvent(timeMs = timeMs, count = 1))
             }
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
         }
-        val ok = sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST)
+        // ~50 Hz is plenty for walking cadence and keeps battery use low.
+        val ok = sensorManager.registerListener(listener, sensor, SAMPLING_PERIOD_US)
         if (!ok) {
             close()
             return@callbackFlow
@@ -72,9 +68,10 @@ class StepSensor(context: Context) {
     }.buffer(capacity = 64)
 
     companion object {
-        /** Runtime permission needed for step sensors, or null below API 29. */
-        val requiredPermission: String?
-            get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Manifest.permission.ACTIVITY_RECOGNITION else null
+        private const val SAMPLING_PERIOD_US = 20_000
+
+        /** No permission is needed any more (accelerometer). Always null. */
+        val requiredPermission: String? get() = null
 
         private fun toWallClockMs(sensorTimestampNs: Long): Long {
             val ageMs = (SystemClock.elapsedRealtimeNanos() - sensorTimestampNs) / 1_000_000L

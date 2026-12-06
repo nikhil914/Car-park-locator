@@ -66,7 +66,7 @@ Status key: **PASS** meets the requirement. **FIX** needs a code or CI change. *
 | ACCESS_COARSE_LOCATION | app | yes | Required alongside fine; the user can grant approximate only. | PASS |
 | CAMERA | app | yes | AR guide preview. Also makes the spot-photo intent need it (B-4, fixed in 949eaa8). | PASS |
 | POST_NOTIFICATIONS | app | yes (33+) | Meter reminders and quick-save results | PASS |
-| ACTIVITY_RECOGNITION | app | yes (29+) | Step detector for dead reckoning, asked only on "Enable step tracking" | PASS |
+| ACTIVITY_RECOGNITION | removed (6 Dec 2026) | | Play flagged it under the Health apps policy. Step tracking now uses the accelerometer (no permission); the manifest removes it with `tools:node="remove"`. | PASS |
 | BLUETOOTH_CONNECT | app | yes (31+) | Pick the car's Bluetooth device and see it disconnect | PASS |
 | BLUETOOTH (max 30) | app | no | Same, API 30 and lower | PASS |
 | SCHEDULE_EXACT_ALARM | app | special access | Meter reminder at the exact time, with an inexact fallback. `USE_EXACT_ALARM` is not declared. | PASS |

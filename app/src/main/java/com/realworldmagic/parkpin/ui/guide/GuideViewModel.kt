@@ -88,13 +88,10 @@ open class GuideViewModel(
 ) : ViewModel() {
 
     /**
-     * Step tracking is opt-in. It starts on by itself only when the runtime permission
-     * (ACTIVITY_RECOGNITION, API 29+) was already granted; otherwise the user taps
-     * "Enable step tracking" in the guide.
+     * Step tracking is opt-in: the user taps "Enable step tracking" in the guide. Steps come from
+     * the accelerometer, so no permission is involved.
      */
-    private val stepTrackingOn = MutableStateFlow(
-        stepSensor != null && StepSensor.requiredPermission != null && stepSensor.canDetectSteps,
-    )
+    private val stepTrackingOn = MutableStateFlow(false)
 
     private val spotFlow: Flow<ParkingSpot?> =
         if (spotId == Routes.ACTIVE_SPOT || spotId <= 0) repository.observeActiveSpot()
