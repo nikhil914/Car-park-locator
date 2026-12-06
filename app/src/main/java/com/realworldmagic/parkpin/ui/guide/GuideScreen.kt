@@ -1,7 +1,5 @@
 package com.realworldmagic.parkpin.ui.guide
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -77,8 +75,6 @@ import com.realworldmagic.parkpin.ui.components.PermissionGate
 import com.realworldmagic.parkpin.ui.components.StatusColors
 import com.realworldmagic.parkpin.ui.components.StatusPill
 import com.realworldmagic.parkpin.domain.SpokenText
-import com.realworldmagic.parkpin.sensors.StepSensor
-import com.realworldmagic.parkpin.ui.components.hasAnyPermission
 import com.realworldmagic.parkpin.ui.theme.NumericStyle
 import com.realworldmagic.parkpin.ui.util.KeepScreenOn
 import com.realworldmagic.parkpin.ui.util.vibrate
@@ -149,15 +145,8 @@ private fun GuideContent(
 
     KeepScreenOn(ui.settings.keepScreenOn)
 
-    // ACTIVITY_RECOGNITION (API 29+) is requested only when the user taps "Enable step tracking".
-    val stepPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted -> vm.setStepTracking(granted) }
-    fun enableStepTracking() {
-        val permission = StepSensor.requiredPermission
-        if (permission == null || hasAnyPermission(context, listOf(permission))) vm.setStepTracking(true)
-        else stepPermissionLauncher.launch(permission)
-    }
+    // Steps come from the accelerometer, which needs no permission (see sensors/StepSensor.kt).
+    fun enableStepTracking() = vm.setStepTracking(true)
 
     var calibrationDismissed by rememberSaveable { mutableStateOf(false) }
     var showCalibration by remember { mutableStateOf(false) }
