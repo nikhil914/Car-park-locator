@@ -23,6 +23,8 @@ name: Release
 #   GCP_WORKLOAD_IDENTITY_PROVIDER  projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
 #   PLAY_SERVICE_ACCOUNT            service account with release access to this app in Play Console
 #   PLAY_RELEASE_STATUS             optional; set to "draft" until the app has been published once
+# The upload runs only when this run creates a new GitHub release, or on a manual
+# run with "play_upload" ticked. Debug-signed or unsigned builds are never uploaded.
 # If the first two are missing, the Play upload is skipped. See docs/RELEASING.md.
 
 on:
@@ -96,7 +98,7 @@ jobs:
           code=$((100 + VERSION_CODE))
           name="${RELEASE_TAG#v}"
           echo "args=-Pparkpin.versionCode=$code -Pparkpin.versionName=$name" >> "$GITHUB_OUTPUT"
-          echo "name=$name ($code)" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "versionCode=$code versionName=$name"
 
       - name: Unit tests
@@ -161,6 +163,18 @@ jobs:
             dist/mapping-*.txt
           retention-days: 90
 
+      # Play upload only for a run that creates a new GitHub release (or a manual run with play_upload ticked).
+      - name: Check for existing release
+        id: newrel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -176,7 +190,7 @@ jobs:
 
       - name: Sign in to Google Cloud
         id: gcp
-        if: env.HAS_PLAY_ACCESS == 'true' && steps.keystore.outputs.signed == 'true' && (github.event_name == 'push' || inputs.play_upload)
+        if: env.HAS_PLAY_ACCESS == 'true' && steps.keystore.outputs.signed == 'true' && (steps.newrel.outputs.new == 'true' || inputs.play_upload)
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -192,6 +206,7 @@ jobs:
           track: internal
           status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
           releaseName: ${{ steps.version.outputs.name }}
+          mappingFile: dist/mapping-${{ env.RELEASE_TAG }}.txt
 
       - name: Remove keystore
         if: always()
