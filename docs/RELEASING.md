@@ -47,7 +47,41 @@ Play Console > **Test and release > App integrity > App signing > Request upload
    - `parkpin-v1.0.0.apk`: for GitHub users.
    - `mapping-v1.0.0.txt`: R8 mapping. Play reads it from the .aab automatically. Keep it for decoding other stack traces.
    The .aab and mapping are also kept for 90 days as workflow artifacts.
-4. To rebuild an existing tag: **Actions > Release > Run workflow** from `main` with the tag name.
+4. With a signed build and the Play variables below set, the same run uploads the .aab to the Play **internal testing** track.
+5. To rebuild an existing tag: **Actions > Release > Run workflow** from `main` with the tag name. Untick "Also upload the .aab to Play internal testing" to skip Play.
+
+## Automatic upload to Play internal testing
+
+The release workflow signs in to Google Cloud with Workload Identity Federation (GitHub's OIDC token, no JSON key) and uploads the .aab with `r0adkll/upload-google-play`.
+
+One-time setup:
+
+1. **Google Cloud (Cloud Shell, project `micromind-516917`).** Each provider in the `github` pool only accepts the repository named in its condition, so this repository needs its own provider and binding:
+
+   ```bash
+   PROJECT_ID=micromind-516917
+   REPO=nikhil914/Car-park-locator
+   gcloud config set project "$PROJECT_ID"
+   PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+   gcloud iam workload-identity-pools providers create-oidc parkpin \
+     --location=global --workload-identity-pool=github \
+     --issuer-uri="https://token.actions.githubusercontent.com" \
+     --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
+     --attribute-condition="assertion.repository=='$REPO'"
+   gcloud iam service-accounts add-iam-policy-binding "play-upload@$PROJECT_ID.iam.gserviceaccount.com" \
+     --role=roles/iam.workloadIdentityUser \
+     --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+   ```
+
+2. **Play Console > Users and permissions.** The service account `play-upload@micromind-516917.iam.gserviceaccount.com` needs ParkPin app access with "Release apps to testing tracks".
+3. **GitHub > Settings > Secrets and variables > Actions > Variables** (variables, not secrets):
+   - `GCP_WORKLOAD_IDENTITY_PROVIDER` = `projects/874414672628/locations/global/workloadIdentityPools/github/providers/parkpin`
+   - `PLAY_SERVICE_ACCOUNT` = `play-upload@micromind-516917.iam.gserviceaccount.com`
+   - `PLAY_RELEASE_STATUS` = `draft`, only while the app has never been published. Play rejects `completed` releases for a draft app. Delete the variable after the first rollout.
+
+If either of the first two variables is missing, or the build is unsigned, the workflow skips the Play upload and still publishes the GitHub release.
+
+Each upload needs a higher versionCode than any build already on Play. CI sets it to 100 + run number, so it always goes up.
 
 ## Rollout plan
 

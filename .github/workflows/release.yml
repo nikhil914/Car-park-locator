@@ -16,6 +16,14 @@ name: Release
 # (app-release-unsigned.apk), which must be signed before it can be installed.
 # Signing uses AGP's built-in injected signing properties, so no signingConfig
 # change in app/build.gradle.kts is required.
+#
+# Google Play internal testing (optional). With a signed build, the .aab is also
+# uploaded to the Play "internal" track through Workload Identity Federation
+# (no JSON key). Add these repository VARIABLES (not secrets):
+#   GCP_WORKLOAD_IDENTITY_PROVIDER  projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+#   PLAY_SERVICE_ACCOUNT            service account with release access to this app in Play Console
+#   PLAY_RELEASE_STATUS             optional; set to "draft" until the app has been published once
+# If the first two are missing, the Play upload is skipped. See docs/RELEASING.md.
 
 on:
   push:
@@ -25,9 +33,14 @@ on:
       tag:
         description: 'Existing release tag to build and attach APKs to (e.g. 0.1). Run from main.'
         required: true
+      play_upload:
+        description: 'Also upload the .aab to Play internal testing'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+  id-token: write   # Workload Identity Federation sign-in for the Play upload
 
 concurrency:
   group: release-${{ github.ref }}
@@ -36,6 +49,7 @@ concurrency:
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   VERSION_CODE: ${{ github.run_number }}
+  HAS_PLAY_ACCESS: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != '' }}
 
 jobs:
   release:
@@ -82,6 +96,7 @@ jobs:
           code=$((100 + VERSION_CODE))
           name="${RELEASE_TAG#v}"
           echo "args=-Pparkpin.versionCode=$code -Pparkpin.versionName=$name" >> "$GITHUB_OUTPUT"
+          echo "name=$name ($code)" >> "$GITHUB_OUTPUT"
           echo "versionCode=$code versionName=$name"
 
       - name: Unit tests
@@ -158,6 +173,25 @@ jobs:
             dist/mapping-*.txt
           generate_release_notes: true
           prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
+
+      - name: Sign in to Google Cloud
+        id: gcp
+        if: env.HAS_PLAY_ACCESS == 'true' && steps.keystore.outputs.signed == 'true' && (github.event_name == 'push' || inputs.play_upload)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+
+      - name: Upload to Play internal testing
+        if: steps.gcp.outcome == 'success'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJson: ${{ steps.gcp.outputs.credentials_file_path }}
+          packageName: com.realworldmagic.parkpin
+          releaseFiles: dist/parkpin-${{ env.RELEASE_TAG }}.aab
+          track: internal
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          releaseName: ${{ steps.version.outputs.name }}
 
       - name: Remove keystore
         if: always()
