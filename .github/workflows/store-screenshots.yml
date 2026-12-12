@@ -1,16 +1,9 @@
 name: Store screenshots
 
 # Takes Google Play screenshots on a phone (1080x1920, 9:16) and a tablet emulator, then commits
-# them to docs/store/screenshots/ on the branch that ran the workflow. Heavy: manual only, plus
-# pushes to claude/** branches that change the screenshot test or this workflow.
+# them to docs/store/screenshots/ on the branch that ran the workflow. Heavy: manual only.
 on:
   workflow_dispatch:
-  push:
-    branches: ['claude/**']
-    paths:
-      - '.github/workflows/store-screenshots.yml'
-      - 'scripts/store-screenshots.sh'
-      - 'app/src/androidTest/java/com/realworldmagic/parkpin/StoreScreenshotsTest.kt'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
