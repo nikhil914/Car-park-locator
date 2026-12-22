@@ -24,7 +24,7 @@ interface ParkingRepository {
     suspend fun deleteAll()
 }
 
-class ParkingRepositoryImpl(private val dao: ParkingDao) : ParkingRepository {
+class ParkingRepositoryImpl(private val dao: ParkingDao, private val photos: SpotPhotoStore) : ParkingRepository {
     override fun observeActiveSpot(): Flow<ParkingSpot?> =
         dao.observeActive().map { it?.toDomain() }.distinctUntilChanged()
 
@@ -36,13 +36,24 @@ class ParkingRepositoryImpl(private val dao: ParkingDao) : ParkingRepository {
 
     override suspend fun saveNewSpot(spot: ParkingSpot): Long = dao.insertAsActive(spot.toEntity())
 
-    override suspend fun update(spot: ParkingSpot) = dao.updateKeepingSingleActive(spot.toEntity())
+    override suspend fun update(spot: ParkingSpot) {
+        val oldPhoto = dao.getById(spot.id)?.photoUri
+        dao.updateKeepingSingleActive(spot.toEntity())
+        if (oldPhoto != spot.photoUri) photos.delete(oldPhoto)
+    }
 
     override suspend fun clearActive() = dao.deactivateAll()
 
-    override suspend fun delete(id: Long) = dao.deleteById(id)
+    override suspend fun delete(id: Long) {
+        val photo = dao.getById(id)?.photoUri
+        dao.deleteById(id)
+        photos.delete(photo)
+    }
 
     override suspend fun getSpot(id: Long): ParkingSpot? = dao.getById(id)?.toDomain()
 
-    override suspend fun deleteAll() = dao.deleteAll()
+    override suspend fun deleteAll() {
+        dao.deleteAll()
+        photos.deleteAll()
+    }
 }

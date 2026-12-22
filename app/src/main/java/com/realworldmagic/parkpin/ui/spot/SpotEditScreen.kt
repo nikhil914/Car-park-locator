@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.realworldmagic.parkpin.data.SpotPhotoStore
 import com.realworldmagic.parkpin.ui.components.MeterCountdownChip
 import com.realworldmagic.parkpin.ui.util.formatTime
 import com.realworldmagic.parkpin.ui.util.shareSpot
@@ -83,7 +84,7 @@ import java.io.File
 private val MeterPresets = listOf(15, 30, 60, 120)
 
 private fun newPhotoUri(context: Context, spotId: Long): Uri {
-    val dir = File(context.filesDir, "photos").apply { mkdirs() }
+    val dir = File(context.filesDir, SpotPhotoStore.DIR_NAME).apply { mkdirs() }
     val file = File(dir, "spot_${spotId}_${System.currentTimeMillis()}.jpg")
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }

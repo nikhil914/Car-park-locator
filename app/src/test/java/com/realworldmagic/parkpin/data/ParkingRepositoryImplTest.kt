@@ -19,11 +19,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ParkingRepositoryImplTest {
     private lateinit var db: ParkPinDatabase
     private lateinit var repo: ParkingRepository
+    private lateinit var photoDir: File
 
     @Before
     fun setUp() {
@@ -31,7 +33,8 @@ class ParkingRepositoryImplTest {
         db = Room.inMemoryDatabaseBuilder(context, ParkPinDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repo = ParkingRepositoryImpl(db.parkingDao())
+        photoDir = File(context.filesDir, SpotPhotoStore.DIR_NAME).apply { mkdirs() }
+        repo = ParkingRepositoryImpl(db.parkingDao(), SpotPhotoStore(photoDir))
     }
 
     @After
@@ -170,5 +173,47 @@ class ParkingRepositoryImplTest {
         repo.deleteAll()
         assertTrue(repo.observeHistory().first().isEmpty())
         assertNull(repo.observeActiveSpot().first())
+    }
+
+    private fun photoFile(name: String) = File(photoDir, name).apply { writeText("jpg") }
+
+    private fun photoUri(file: File) = "content://com.realworldmagic.parkpin.fileprovider/photos/${file.name}"
+
+    @Test
+    fun delete_removesOnlyThatSpotsPhoto() = runTest {
+        val first = photoFile("a.jpg")
+        val second = photoFile("b.jpg")
+        val a = repo.saveNewSpot(spot(savedAtMs = 1_000).copy(photoUri = photoUri(first)))
+        repo.saveNewSpot(spot(savedAtMs = 2_000).copy(photoUri = photoUri(second)))
+
+        repo.delete(a)
+
+        assertFalse(first.exists())
+        assertTrue(second.exists())
+    }
+
+    @Test
+    fun update_removesReplacedPhotoAndKeepsCurrent() = runTest {
+        val old = photoFile("old.jpg")
+        val new = photoFile("new.jpg")
+        val id = repo.saveNewSpot(spot(savedAtMs = 1_000).copy(photoUri = photoUri(old)))
+
+        repo.update(repo.getSpot(id)!!.copy(note = "Row C"))
+        assertTrue(old.exists())
+
+        repo.update(repo.getSpot(id)!!.copy(photoUri = photoUri(new)))
+        assertFalse(old.exists())
+        assertTrue(new.exists())
+    }
+
+    @Test
+    fun deleteAll_removesEveryPhoto() = runTest {
+        photoFile("unsaved-retake.jpg")
+        val used = photoFile("used.jpg")
+        repo.saveNewSpot(spot(savedAtMs = 1_000).copy(photoUri = photoUri(used)))
+
+        repo.deleteAll()
+
+        assertEquals(0, photoDir.listFiles()!!.size)
     }
 }

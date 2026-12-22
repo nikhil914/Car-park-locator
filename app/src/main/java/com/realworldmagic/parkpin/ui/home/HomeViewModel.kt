@@ -94,6 +94,7 @@ class HomeViewModel(
                     pressure.cancel()
                     _capture.update { it.copy(message = "Couldn't get a location fix. Try again outdoors.") }
                 } else {
+                    val previous = repository.observeActiveSpot().first()
                     repository.saveNewSpot(
                         ParkingSpot(
                             point = fix.point,
@@ -103,6 +104,7 @@ class HomeViewModel(
                             pressureHpa = pressure.await(),
                         )
                     )
+                    previous?.let { if (it.meterExpiresAtMs != null) reminderScheduler.cancel(it.id) }
                     onSpotsChanged()
                     _capture.update {
                         it.copy(

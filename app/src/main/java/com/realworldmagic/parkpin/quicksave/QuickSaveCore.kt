@@ -7,6 +7,7 @@ import com.realworldmagic.parkpin.location.captureBestFix
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 
 /** Outcome of one quick-save attempt. */
 sealed interface QuickSaveOutcome {
@@ -52,7 +53,10 @@ internal object QuickSaveCore {
             isActive = true,
             pressureHpa = pressure.await(),
         )
+        val previous = container.parkingRepository.observeActiveSpot().first()
         val id = container.parkingRepository.saveNewSpot(spot)
+        // The old spot's meter alarm would otherwise keep showing in the status bar.
+        previous?.let { if (it.meterExpiresAtMs != null) container.meterReminderScheduler.cancel(it.id) }
         QuickSaveOutcome.Saved(id, fix.accuracyM, result.approximate, result.isMock)
     }
 
