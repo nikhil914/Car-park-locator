@@ -189,7 +189,7 @@ fun HistoryScreen(onGuide: (Long) -> Unit) {
                         ) {
                             HistoryRow(
                                 spot = spot,
-                                distance = ui.fix?.let { GeoMath.distanceMeters(it.point, spot.point) },
+                                distance = ui.fix?.takeIf { spot.hasLocation }?.let { GeoMath.distanceMeters(it.point, spot.point) },
                                 metric = ui.settings.useMetric,
                                 onClick = { onGuide(spot.id) },
                                 onDelete = { pendingDelete = spot },

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.realworldmagic.parkpin.data.AppSettings
 import com.realworldmagic.parkpin.data.ParkingRepository
 import com.realworldmagic.parkpin.data.SettingsRepository
+import com.realworldmagic.parkpin.domain.GeoPoint
 import com.realworldmagic.parkpin.domain.ParkingSpot
 import com.realworldmagic.parkpin.domain.reparkCopy
 import com.realworldmagic.parkpin.location.LocationProvider
@@ -36,13 +37,15 @@ data class CaptureUiState(
     /** The last saved fix came from a mock location provider. */
     val lastSaveMock: Boolean = false,
     val message: String? = null,
+    /** No position was found: ask whether to save the floor, note and photo anyway. */
+    val offerSaveWithoutGps: Boolean = false,
     /** Incremented on each successful save so the UI can fire a one-shot haptic. */
     val savedEvent: Int = 0,
 )
 
 class HomeViewModel(
     private val repository: ParkingRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val locationProvider: LocationProvider,
     private val reminderScheduler: MeterReminderScheduler,
     /** Refreshes home-screen widgets and the Quick Settings tile after the active spot changes. */
@@ -61,6 +64,10 @@ class HomeViewModel(
         .map { list -> list.maxByOrNull { it.savedAtMs } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val savedCount: StateFlow<Int> = repository.observeHistory()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     private val _capture = MutableStateFlow(CaptureUiState())
     val capture: StateFlow<CaptureUiState> = _capture.asStateFlow()
 
@@ -76,36 +83,23 @@ class HomeViewModel(
                     .catch { }
                     .collect { fix -> _capture.update { s -> s.copy(liveAccuracyM = fix.accuracyM) } }
             }
-            // Barometer reading in parallel with the GPS fix (null without a barometer); used later
-            // for the "car is ~N floors below you" hint in multi-level garages.
-            val pressure = async {
-                try {
-                    barometer?.currentPressureHpa()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-            }
+            val pressure = async { readPressure() }
             try {
                 val result = captureBestFix(locationProvider)
                 val fix = result.fix
                 if (fix == null) {
                     pressure.cancel()
-                    _capture.update { it.copy(message = "Couldn't get a location fix. Try again outdoors.") }
+                    _capture.update { it.copy(offerSaveWithoutGps = true) }
                 } else {
-                    val previous = repository.observeActiveSpot().first()
-                    repository.saveNewSpot(
+                    store(
                         ParkingSpot(
                             point = fix.point,
-                            accuracyM = fix.accuracyM,
+                            accuracyM = fix.accuracyM.coerceAtLeast(ParkingSpot.MIN_GPS_ACCURACY_M),
                             altitudeM = fix.altitudeM,
                             savedAtMs = System.currentTimeMillis(),
                             pressureHpa = pressure.await(),
                         )
                     )
-                    previous?.let { if (it.meterExpiresAtMs != null) reminderScheduler.cancel(it.id) }
-                    onSpotsChanged()
                     _capture.update {
                         it.copy(
                             lastSaveApproximate = result.approximate,
@@ -128,6 +122,62 @@ class HomeViewModel(
                 _capture.update { it.copy(capturing = false) }
             }
         }
+    }
+
+    /** Keeps the time, floor, note, photo and meter when there is no position to save. */
+    fun saveWithoutGps() {
+        if (_capture.value.capturing) return
+        _capture.update { it.copy(capturing = true, offerSaveWithoutGps = false, message = null) }
+        captureJob = viewModelScope.launch {
+            try {
+                store(
+                    ParkingSpot(
+                        point = GeoPoint.UNKNOWN,
+                        accuracyM = ParkingSpot.PLACED_BY_HAND_ACCURACY_M,
+                        savedAtMs = System.currentTimeMillis(),
+                        pressureHpa = readPressure(),
+                    )
+                )
+                _capture.update {
+                    it.copy(
+                        lastSaveApproximate = false,
+                        lastSaveMock = false,
+                        liveAccuracyM = null,
+                        savedEvent = it.savedEvent + 1,
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _capture.update { it.copy(message = "Saving failed: ${e.message ?: "unknown error"}") }
+            } finally {
+                _capture.update { it.copy(capturing = false) }
+            }
+        }
+    }
+
+    fun offerSaveWithoutGps() = _capture.update { it.copy(offerSaveWithoutGps = true) }
+
+    fun dismissSaveWithoutGps() = _capture.update { it.copy(offerSaveWithoutGps = false) }
+
+    /** Null without a barometer; used later for the "car is ~N floors below you" hint in garages. */
+    private suspend fun readPressure(): Float? = try {
+        barometer?.currentPressureHpa()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun store(spot: ParkingSpot) {
+        val previous = repository.observeActiveSpot().first()
+        repository.saveNewSpot(spot)
+        previous?.let { if (it.meterExpiresAtMs != null) reminderScheduler.cancel(it.id) }
+        onSpotsChanged()
+    }
+
+    fun dismissUnusedAppTip() {
+        viewModelScope.launch { settingsRepository.setUnusedAppTipDismissed(true) }
     }
 
     fun cancelCapture() {

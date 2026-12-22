@@ -16,17 +16,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -49,7 +44,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.realworldmagic.parkpin.R
 import com.realworldmagic.parkpin.quicksave.CarAssociation
-import com.realworldmagic.parkpin.quicksave.CarCandidate
 import com.realworldmagic.parkpin.quicksave.ParkTileService
 import com.realworldmagic.parkpin.quicksave.ParkWidgetProvider
 import com.realworldmagic.parkpin.quicksave.QuickSavePrefs
@@ -64,10 +58,10 @@ private fun readChosenCar(context: Context): ChosenCar? {
 private fun granted(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-private fun hasBluetoothConnect(context: Context): Boolean =
+internal fun hasBluetoothConnect(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(context, Manifest.permission.BLUETOOTH_CONNECT)
 
-private fun hasNotifications(context: Context): Boolean =
+internal fun hasNotifications(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(context, Manifest.permission.POST_NOTIFICATIONS)
 
 /**
@@ -82,7 +76,7 @@ fun QuickSaveSettingsSection(showMessage: (String) -> Unit) {
     var car by remember { mutableStateOf(readChosenCar(context)) }
     var btGranted by remember { mutableStateOf(hasBluetoothConnect(context)) }
     var notifGranted by remember { mutableStateOf(hasNotifications(context)) }
-    var candidates by remember { mutableStateOf<List<CarCandidate>?>(null) }
+    var choosingCar by remember { mutableStateOf(false) }
 
     // Permissions can change in system settings while we are in the background.
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -98,24 +92,11 @@ fun QuickSaveSettingsSection(showMessage: (String) -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun openPicker() {
-        val devices = CarAssociation.bondedDevices(context)
-        if (devices.isEmpty()) {
-            showMessage("No paired Bluetooth devices found. Pair your car in Android Bluetooth settings first.")
-        } else {
-            candidates = devices
-        }
-    }
-
     val btPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { ok ->
         btGranted = ok
-        if (ok) {
-            if (car == null) openPicker()
-        } else {
-            showMessage("Nearby devices permission is needed to detect your car disconnecting.")
-        }
+        if (!ok) showMessage(BLUETOOTH_NEEDED)
     }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -125,14 +106,6 @@ fun QuickSaveSettingsSection(showMessage: (String) -> Unit) {
     val chooserLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { /* Result arrives through the CompanionDeviceManager callback (onCreated / onError). */ }
-
-    fun pickFromPaired() {
-        if (hasBluetoothConnect(context)) {
-            openPicker()
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-    }
 
     fun pairViaChooser() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -212,7 +185,7 @@ fun QuickSaveSettingsSection(showMessage: (String) -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        FilledTonalButton(onClick = { pickFromPaired() }) { Text("Choose paired device") }
+                        FilledTonalButton(onClick = { choosingCar = true }) { Text("Choose paired device") }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             OutlinedButton(onClick = { pairViaChooser() }) { Text("Pair via system chooser") }
                         }
@@ -255,38 +228,21 @@ fun QuickSaveSettingsSection(showMessage: (String) -> Unit) {
         supportingContent = {
             Text(
                 "ParkPin does not ask for \"Allow all the time\" location. When your car disconnects, " +
-                    "you get a one-tap \"Save parking\" notification; tapping it saves the spot where you are. " +
+                    "you get a one-tap \"Save parking\" notification; tapping it saves the spot where you are, " +
+                    "so tap it before you walk away. " +
                     "Nothing is tracked in the background.",
             )
         },
     )
 
-    candidates?.let { list ->
-        AlertDialog(
-            onDismissRequest = { candidates = null },
-            icon = { Icon(Icons.Filled.DirectionsCar, null) },
-            title = { Text("Choose your car") },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(list, key = { it.address }) { candidate ->
-                        ListItem(
-                            modifier = Modifier.padding(vertical = 2.dp),
-                            headlineContent = { Text(candidate.name) },
-                            supportingContent = { Text(candidate.address) },
-                            trailingContent = {
-                                TextButton(onClick = {
-                                    CarAssociation.chooseCar(context, candidate)
-                                    car = ChosenCar(candidate.name, candidate.address)
-                                    candidates = null
-                                    showMessage("Auto-save on for ${candidate.name}")
-                                }) { Text("Use") }
-                            },
-                        )
-                    }
-                }
+    if (choosingCar) {
+        ChooseCarDialog(
+            onDismiss = {
+                choosingCar = false
+                btGranted = hasBluetoothConnect(context)
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { candidates = null }) { Text("Cancel") } },
+            onChosen = { car = ChosenCar(it.name, it.address) },
+            showMessage = showMessage,
         )
     }
 }
@@ -302,7 +258,7 @@ private fun SectionHeader(text: String) {
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun requestAddTile(context: Context, showMessage: (String) -> Unit) {
+internal fun requestAddTile(context: Context, showMessage: (String) -> Unit) {
     val sbm = context.getSystemService(StatusBarManager::class.java)
     if (sbm == null) {
         showMessage("Quick Settings is not available on this device.")
@@ -327,13 +283,13 @@ private fun requestAddTile(context: Context, showMessage: (String) -> Unit) {
     }
 }
 
-private fun canPinWidget(context: Context): Boolean = try {
+internal fun canPinWidget(context: Context): Boolean = try {
     AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
 } catch (e: Exception) {
     false
 }
 
-private fun requestPinWidget(context: Context, showMessage: (String) -> Unit) {
+internal fun requestPinWidget(context: Context, showMessage: (String) -> Unit) {
     val ok = try {
         AppWidgetManager.getInstance(context)
             ?.requestPinAppWidget(ComponentName(context, ParkWidgetProvider::class.java), null, null) == true

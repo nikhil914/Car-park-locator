@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -91,16 +92,16 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import com.realworldmagic.parkpin.domain.GeoPoint as PinGeoPoint
 
-private fun PinGeoPoint.toLatLng() = LatLng(lat, lng)
-private fun PinGeoPoint.toPoint(): Point = Point.fromLngLat(lng, lat)
+internal fun PinGeoPoint.toLatLng() = LatLng(lat, lng)
+internal fun PinGeoPoint.toPoint(): Point = Point.fromLngLat(lng, lat)
 
 private const val SRC_CAR = "parkpin-car"
-private const val SRC_USER = "parkpin-user"
+internal const val SRC_USER = "parkpin-user"
 private const val SRC_LINE = "parkpin-line"
 private const val IMG_CAR = "parkpin-car-pin"
-private const val DEFAULT_ZOOM = 17.0
+internal const val DEFAULT_ZOOM = 17.0
 
-private val EMPTY: FeatureCollection = FeatureCollection.fromFeatures(emptyList<Feature>())
+internal val EMPTY: FeatureCollection = FeatureCollection.fromFeatures(emptyList<Feature>())
 
 private fun isOnline(context: Context): Boolean = try {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -112,7 +113,7 @@ private fun isOnline(context: Context): Boolean = try {
 
 /** Live connectivity, updated from the default-network callback while in composition. */
 @Composable
-private fun rememberOnline(context: Context): Boolean {
+internal fun rememberOnline(context: Context): Boolean {
     var online by remember { mutableStateOf(isOnline(context)) }
     DisposableEffect(context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -167,7 +168,7 @@ private fun carPinBitmap(color: Int, density: Float): Bitmap {
 }
 
 /** Adds the ParkPin sources and layers on top of the base style. */
-private fun addOverlays(style: Style, carColor: Int, userColor: Int, density: Float) {
+internal fun addOverlays(style: Style, carColor: Int, userColor: Int, density: Float) {
     style.addImage(IMG_CAR, carPinBitmap(carColor, density))
     style.addSource(GeoJsonSource(SRC_LINE))
     style.addSource(GeoJsonSource(SRC_USER))
@@ -198,7 +199,7 @@ private fun addOverlays(style: Style, carColor: Int, userColor: Int, density: Fl
     )
 }
 
-private fun Style.setCollection(sourceId: String, fc: FeatureCollection) {
+internal fun Style.setCollection(sourceId: String, fc: FeatureCollection) {
     getSourceAs<GeoJsonSource>(sourceId)?.setGeoJson(fc)
 }
 
@@ -220,7 +221,7 @@ private data class DownloadProgress(val done: Long, val total: Long)
  * onStop/onDestroy plus onLowMemory. MapView.onCreate is called once when the view is built.
  */
 @Composable
-private fun MapViewLifecycle(mapView: MapView) {
+internal fun MapViewLifecycle(mapView: MapView) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, mapView) {
@@ -263,7 +264,7 @@ private fun MapViewLifecycle(mapView: MapView) {
 }
 
 @Composable
-fun MapScreen(spotId: Long, onGuide: (Long) -> Unit) {
+fun MapScreen(spotId: Long, onGuide: (Long) -> Unit, onMovePin: (Long) -> Unit) {
     val context = LocalContext.current
     val locationAllowed = remember { hasAnyPermission(context, LocationPermissions) }
     val vm: MapViewModel = viewModel(key = "map-$spotId", factory = MapViewModel.factory(spotId, locationAllowed))
@@ -313,7 +314,7 @@ fun MapScreen(spotId: Long, onGuide: (Long) -> Unit) {
     // Sync overlays with state.
     LaunchedEffect(style, ui.spot, ui.fix) {
         val s = style ?: return@LaunchedEffect
-        val spot = ui.spot
+        val spot = ui.spot?.takeIf { it.hasLocation }
         val fix = ui.fix
         s.setCollection(
             SRC_CAR,
@@ -364,7 +365,15 @@ fun MapScreen(spotId: Long, onGuide: (Long) -> Unit) {
         ) {
             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Map options") }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                val spot = ui.spot
+                val spot = ui.spot?.takeIf { it.hasLocation }
+                DropdownMenuItem(
+                    text = { Text("Move car pin") },
+                    enabled = ui.spot != null,
+                    onClick = {
+                        menuOpen = false
+                        ui.spot?.let { onMovePin(it.id) }
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(if (online) "Save area for offline" else "Save area for offline (needs internet)") },
                     enabled = spot != null && online && progress == null,
@@ -394,7 +403,14 @@ fun MapScreen(spotId: Long, onGuide: (Long) -> Unit) {
                     ui.fix?.let { map?.animateCamera(CameraUpdateFactory.newLatLng(it.point.toLatLng())) }
                 }) { Icon(Icons.Filled.MyLocation, "Center on me") }
             }
-            ui.spot?.let { spot ->
+            ui.spot?.takeIf { !it.hasLocation }?.let { spot ->
+                ExtendedFloatingActionButton(
+                    onClick = { onMovePin(spot.id) },
+                    icon = { Icon(Icons.Filled.AddLocationAlt, null) },
+                    text = { Text("Place car") },
+                )
+            }
+            ui.spot?.takeIf { it.hasLocation }?.let { spot ->
                 FloatingActionButton(onClick = {
                     map?.animateCamera(CameraUpdateFactory.newLatLng(spot.point.toLatLng()))
                 }) {
@@ -542,7 +558,7 @@ private fun InfoBubble(ui: MapUiState) {
             spot == null -> Text("No active parking spot")
             else -> {
                 Text(
-                    ui.distanceM?.let { "Car is " + GeoMath.formatDistance(it, ui.settings.useMetric) + " away" } ?: "Your car",
+                    if (!spot.hasLocation) "No location saved for your car" else ui.distanceM?.let { "Car is " + GeoMath.formatDistance(it, ui.settings.useMetric) + " away" } ?: "Your car",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (spot.note.isNotBlank()) Text(spot.note, style = MaterialTheme.typography.bodySmall)
@@ -552,7 +568,7 @@ private fun InfoBubble(ui: MapUiState) {
 }
 
 @Composable
-private fun OfflineBanner() {
+internal fun OfflineBanner() {
     Row(
         modifier = Modifier
             .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(12.dp))

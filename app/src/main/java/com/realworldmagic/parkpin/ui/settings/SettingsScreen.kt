@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FileDownload
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.realworldmagic.parkpin.data.ThemeMode
+import com.realworldmagic.parkpin.ui.components.rememberUnusedAppRestrictions
 import com.realworldmagic.parkpin.ui.util.ExportFormat
 import com.realworldmagic.parkpin.ui.util.appVersionName
 import com.realworldmagic.parkpin.ui.util.shareHistoryExport
@@ -173,6 +175,21 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = SettingsViewModel
             )
 
             QuickSaveSettingsSection(showMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } })
+
+            val unusedApp = rememberUnusedAppRestrictions()
+            if (unusedApp.active) {
+                ListItem(
+                    leadingContent = { Icon(Icons.Filled.Bedtime, null) },
+                    headlineContent = { Text("Keep ParkPin ready") },
+                    supportingContent = {
+                        Text(
+                            "If you don't use ParkPin for a few months, Android can take away its permissions and, on " +
+                                "newer phones, stop meter reminders. To prevent that, turn off \"${unusedApp.switchName}\".",
+                        )
+                    },
+                    trailingContent = { TextButton(onClick = unusedApp.openSettings) { Text("Open") } },
+                )
+            }
 
             SettingsSectionHeader("Your data")
             ListItem(

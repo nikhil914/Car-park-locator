@@ -58,7 +58,7 @@ object WidgetUpdater {
         } catch (e: Exception) {
             true
         }
-        val distanceM = if (QuickSavePermissions.hasLocation(context)) {
+        val distanceM = if (spot.hasLocation && QuickSavePermissions.hasLocation(context)) {
             try {
                 container.locationProvider.lastKnownFix()
                     ?.takeIf { System.currentTimeMillis() - it.timeMs <= MAX_LAST_KNOWN_AGE_MS }

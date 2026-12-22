@@ -15,6 +15,8 @@ import com.realworldmagic.parkpin.domain.LocationFix
 import com.realworldmagic.parkpin.location.LocationProvider
 import com.realworldmagic.parkpin.testutil.TestSpots.spot
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -33,6 +35,42 @@ class HomeViewModelTest {
         override suspend fun currentFix(timeoutMs: Long): LocationFix? = null
     }
 
+    private object NoFixProvider : LocationProvider {
+        override fun locationUpdates(intervalMs: Long): Flow<LocationFix> = emptyFlow()
+        override suspend fun currentFix(timeoutMs: Long): LocationFix? = null
+    }
+
+    private fun waitUntil(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+
+    @Test
+    fun noFix_offersToSaveWithoutGps_andKeepsOldSpotUntilConfirmed() {
+        val app = ApplicationProvider.getApplicationContext<ParkPinApp>()
+        val config = Configuration.Builder().setMinimumLoggingLevel(Log.DEBUG).setExecutor(SynchronousExecutor()).build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, config)
+        val repository = app.container.parkingRepository
+        val oldId = runBlocking { repository.saveNewSpot(spot(savedAtMs = 1_000)) }
+        val vm = HomeViewModel(repository, app.container.settingsRepository, NoFixProvider, app.container.meterReminderScheduler)
+
+        vm.saveSpotHere()
+        waitUntil { vm.capture.value.offerSaveWithoutGps && !vm.capture.value.capturing }
+        assertTrue(vm.capture.value.offerSaveWithoutGps)
+        assertEquals(0, vm.capture.value.savedEvent)
+        assertTrue(runBlocking { repository.getSpot(oldId)!!.isActive })
+
+        vm.saveWithoutGps()
+        waitUntil { vm.capture.value.savedEvent > 0 }
+        val saved = runBlocking { repository.observeActiveSpot().first()!! }
+        assertFalse(vm.capture.value.offerSaveWithoutGps)
+        assertFalse(saved.hasLocation)
+        assertFalse(runBlocking { repository.getSpot(oldId)!!.isActive })
+    }
+
     @Test
     fun savingNewSpot_cancelsPreviousSpotsMeterAlarm() {
         val app = ApplicationProvider.getApplicationContext<ParkPinApp>()
@@ -49,11 +87,7 @@ class HomeViewModelTest {
 
         val vm = HomeViewModel(repository, app.container.settingsRepository, GoodFixProvider, scheduler)
         vm.saveSpotHere()
-        val deadline = System.currentTimeMillis() + 5_000
-        while (vm.capture.value.savedEvent == 0 && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
+        waitUntil { vm.capture.value.savedEvent > 0 }
 
         assertEquals(1, vm.capture.value.savedEvent)
         assertFalse(runBlocking { repository.getSpot(oldId)!!.isActive })

@@ -24,6 +24,8 @@
 - [x] Quick Settings tile + home-screen widget: save spot without opening app
 - [x] Share spot as `geo:` URI / text for family
 - [x] Auto-save on car Bluetooth disconnect (user picks car BT device)
+- [x] Move a wrong pin on the map; save without GPS and place the car later
+- [x] Set up tile, widget and car Bluetooth during the intro
 - [ ] Activity Recognition: detect IN_VEHICLE → WALKING transition, suggest save
 
 ## Phase 4 — Hard environments

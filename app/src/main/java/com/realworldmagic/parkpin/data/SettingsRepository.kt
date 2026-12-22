@@ -26,6 +26,8 @@ data class AppSettings(
     val dynamicColor: Boolean = false,
     /** First-run intro finished or skipped. */
     val onboardingDone: Boolean = false,
+    /** The Home card about Android pausing unused apps was dismissed. */
+    val unusedAppTipDismissed: Boolean = false,
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -47,6 +49,7 @@ class SettingsRepository(context: Context) {
                 themeMode = p[KEY_THEME_MODE]?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } } ?: ThemeMode.SYSTEM,
                 dynamicColor = p[KEY_DYNAMIC_COLOR] ?: false,
                 onboardingDone = p[KEY_ONBOARDING_DONE] ?: false,
+                unusedAppTipDismissed = p[KEY_UNUSED_APP_TIP_DISMISSED] ?: false,
             )
         }
         .distinctUntilChanged()
@@ -79,6 +82,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[KEY_ONBOARDING_DONE] = value }
     }
 
+    suspend fun setUnusedAppTipDismissed(value: Boolean) {
+        dataStore.edit { it[KEY_UNUSED_APP_TIP_DISMISSED] = value }
+    }
+
     companion object {
         const val DEFAULT_LEAD_MINUTES = 10
         private val KEY_USE_METRIC = booleanPreferencesKey("use_metric")
@@ -88,6 +95,7 @@ class SettingsRepository(context: Context) {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        private val KEY_UNUSED_APP_TIP_DISMISSED = booleanPreferencesKey("unused_app_tip_dismissed")
 
         /** Imperial default only for the US, Liberia and Myanmar. */
         private fun defaultUseMetric(): Boolean =

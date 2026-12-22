@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Lock
@@ -32,10 +31,13 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,8 @@ private data class IntroPage(
     val title: String,
     val body: String,
     val bullets: List<Pair<ImageVector, String>>,
+    /** Shows the quick-save setup buttons under the text. */
+    val setup: Boolean = false,
 )
 
 private val pages = listOf(
@@ -78,11 +82,11 @@ private val pages = listOf(
     IntroPage(
         Icons.Filled.Widgets,
         "Save without opening the app",
-        "Use the Quick Settings tile or the home-screen widget, or let ParkPin offer to save when your car's Bluetooth disconnects.",
+        "Set up at least one now, so saving is easy when you're in a hurry. You can change this later in Settings.",
         listOf(
-            Icons.Filled.Bluetooth to "Pick your car in Settings > Quick save",
             Icons.Filled.Lock to "Everything stays on your phone. No account, no tracking.",
         ),
+        setup = true,
     ),
 )
 
@@ -92,6 +96,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
     val pager = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == pages.lastIndex
+    val snackbar = remember { SnackbarHostState() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
@@ -99,7 +104,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             else Spacer(Modifier.height(48.dp))
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
-            IntroPageContent(pages[index])
+            IntroPageContent(pages[index], showMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } })
         }
         Row(
             Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics {
@@ -118,6 +123,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 )
             }
         }
+        SnackbarHost(snackbar)
         Button(
             onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).height(56.dp),
@@ -128,7 +134,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun IntroPageContent(page: IntroPage) {
+private fun IntroPageContent(page: IntroPage, showMessage: (String) -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     Column(
@@ -158,6 +164,7 @@ private fun IntroPageContent(page: IntroPage) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
+        if (page.setup) QuickSaveSetup(showMessage)
         page.bullets.forEach { (icon, text) ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp)

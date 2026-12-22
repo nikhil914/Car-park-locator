@@ -16,6 +16,11 @@ class GuidanceCalculatorTest {
         assertFalse(s.arrived); assertFalse(s.gpsWeak); assertFalse(s.compassNeedsCalibration)
     }
 
+    @Test fun noDistanceToSpotWithoutLocation() {
+        val s = GuidanceCalculator.calculate(spot.copy(point = GeoPoint.UNKNOWN), fix.copy(point = GeoPoint(51.5, -0.12)), null)
+        assertNull(s.distanceM); assertNull(s.bearingDeg)
+    }
+
     @Test fun distanceBearingWithoutHeading() {
         val s = GuidanceCalculator.calculate(spot, fix, null)
         assertEquals(111.2, s.distanceM!!, 0.2)

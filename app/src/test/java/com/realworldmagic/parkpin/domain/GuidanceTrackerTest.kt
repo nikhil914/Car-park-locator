@@ -30,6 +30,21 @@ class GuidanceTrackerTest {
         assertNull(t.snapshot().position)
     }
 
+    @Test fun arrivalResetsWhenPinMoves() {
+        val t = GuidanceTracker()
+        t.onSpot(spot(1), 0L)
+        repeat(3) { t.onFix(fix(t = 1_000L + it * 1_000L), 1_000L + it * 1_000L) }
+        assertTrue(t.snapshot().arrived)
+        assertFalse(t.onSpot(spot(1).movedTo(GeoPoint(51.51, -0.1246)), 4_000L).arrived)
+    }
+
+    @Test fun neverArrivesAtSpotWithoutLocation() {
+        val t = GuidanceTracker()
+        t.onSpot(spot(1, GeoPoint.UNKNOWN), 0L)
+        repeat(3) { t.onFix(fix(GeoPoint(0.00001, 0.00001), t = 1_000L + it * 1_000L), 1_000L + it * 1_000L) }
+        assertFalse(t.snapshot().arrived)
+    }
+
     @Test fun arrivalResetsWhenSpotIdChanges() {
         val t = GuidanceTracker()
         t.onSpot(spot(1), 0L)

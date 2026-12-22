@@ -108,6 +108,9 @@ Run before every release. Record device, Android version, result and reported ac
 - [ ] **Urban canyon** (tall buildings): accuracy often 20–50 m. Check *GPS weak* banner, no wild arrow jumps, arrival not triggered early.
 - [ ] **Multi-level garage**: save on an upper/lower level. Floor label and note shown prominently; altitude saved; guidance degrades gracefully with no fix (shows last known, not a crash).
 - [ ] **Underground garage**: save with no GPS fix → fallback to last known fix flagged "approximate".
+- [ ] **No fix at all**: Home offers *Save anyway*; the spot shows floor, note and photo without an arrow, and *Place car on map* adds a location later.
+- [ ] **Late car prompt**: tap "Car disconnected" after 5 minutes of walking. The notification says the pin may be off and *Move pin* opens the map.
+- [ ] **Move pin**: place the pin on another street, save, and check that the guide, widget and history use the new place.
 - [ ] **Airplane mode**: full flow (save, guide, AR, history, notes, photo, meter reminder) works. Map shows cached tiles or grid plus markers.
 - [ ] **Walking with phone in pocket and back out**: guidance resumes quickly; no background location use while screen off.
 
@@ -124,6 +127,8 @@ Run before every release. Record device, Android version, result and reported ac
 - [ ] Deny camera: AR guide falls back to compass guide; photo option disabled with explanation.
 - [ ] Deny notifications (Android 13+): meter timer still shows in-app countdown with warning.
 - [ ] Revoke a permission in system settings while app is in background: no crash on return.
+- [ ] Intro, last page: tile, widget and car buttons each work, and denying a permission doesn't block *Get started*.
+- [ ] *Keep ParkPin ready* (Settings) opens the Android app settings, and disappears once the switch is off.
 - [ ] Location services switched off globally: clear prompt to enable.
 
 ### Devices / OS versions

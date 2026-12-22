@@ -38,6 +38,7 @@ class QuickSaveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val source = intent?.getStringExtra(EXTRA_SOURCE) ?: SOURCE_UNKNOWN
+        val disconnectedAtMs = intent?.getLongExtra(EXTRA_DISCONNECTED_AT, 0L)?.takeIf { it > 0 }
         QuickSaveNotifications.ensureChannel(this)
         latestStartId = startId
 
@@ -60,14 +61,18 @@ class QuickSaveService : Service() {
             // API 34+: SecurityException because the app is not eligible for while-in-use location
             // right now (started from background without an exemption). Ask the user to tap.
             enterForegroundFallback()
-            QuickSaveNotifications.postTapToSave(this, carDisconnected = source == SOURCE_CAR_BLUETOOTH)
+            QuickSaveNotifications.postTapToSave(
+                this,
+                carDisconnected = source == SOURCE_CAR_BLUETOOTH || disconnectedAtMs != null,
+                disconnectedAtMs = disconnectedAtMs,
+            )
             finish(startId)
             return START_NOT_STICKY
         }
 
         job = scope.launch {
             val outcome = try {
-                QuickSaveCore.captureAndSave(this@QuickSaveService)
+                QuickSaveCore.captureAndSave(this@QuickSaveService, disconnectedAtMs)
             } catch (e: SecurityException) {
                 Log.w(TAG, "Location access denied during capture", e)
                 if (source == SOURCE_CAR_BLUETOOTH) null else QuickSaveOutcome.NoPermission
@@ -78,7 +83,7 @@ class QuickSaveService : Service() {
             if (outcome == null) {
                 QuickSaveNotifications.postTapToSave(this@QuickSaveService, carDisconnected = true)
             } else {
-                QuickSaveCore.publish(this@QuickSaveService, outcome)
+                QuickSaveCore.publish(this@QuickSaveService, outcome, disconnectedAtMs)
             }
             // Use the newest start id: repeat taps during the capture bump it, and stopSelf(oldId)
             // would leave the service running.
@@ -142,6 +147,8 @@ class QuickSaveService : Service() {
     companion object {
         private const val TAG = "QuickSaveService"
         const val EXTRA_SOURCE = "quicksave_source"
+        /** When the car's Bluetooth disconnected (epoch ms), on saves from the "Car disconnected" prompt. */
+        const val EXTRA_DISCONNECTED_AT = "quicksave_disconnected_at"
         const val SOURCE_TILE = "tile"
         const val SOURCE_WIDGET = "widget"
         const val SOURCE_NOTIFICATION = "notification"

@@ -20,7 +20,8 @@ All code lives in `app/src/main/java/com/realworldmagic/parkpin/quicksave/`. All
 
 Failure paths:
 - **No location permission.** The service enters the foreground with a fallback type, posts "Location permission needed - open ParkPin" and stops.
-- **No fix.** The service posts "Couldn't save parking" with a retry action.
+- **No fix.** The service posts "Couldn't save parking" with **Try again** and **Save without GPS**. The second one opens Home, which asks before it saves a spot with no location.
+- **Late tap.** The "Car disconnected" notification carries the time of the disconnect. When it is tapped 3 minutes or more later (`domain/LateSave.kt`), the phone may no longer be at the car. The spot is still saved, but with the time of the disconnect and no air pressure, and the result notification offers **Move pin**.
 - **Location FGS refused on API 34+.** This throws `SecurityException` when the app is not eligible for while-in-use location. The service enters the foreground as `shortService`, posts "Tap to save" and stops. This keeps the `startForegroundService()` -> `startForeground()` contract, so there is no `ForegroundServiceDidNotStartInTimeException` crash.
 
 ### Public API for other layers
