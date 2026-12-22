@@ -83,3 +83,11 @@ First release of ParkPin.
 • Parking meter reminders.
 • Works offline. No account, no ads.
 ```
+
+## Release notes for v1.0.4 (max 500)
+
+```
+• Meter reminders now ask for notification access when you set a meter right after saving, so the reminder reaches you.
+• Saving a new spot clears the old spot's meter alarm.
+• Deleting a spot, or all history, now deletes its photos too.
+```

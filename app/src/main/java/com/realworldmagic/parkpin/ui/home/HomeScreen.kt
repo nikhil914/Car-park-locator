@@ -1,5 +1,7 @@
 package com.realworldmagic.parkpin.ui.home
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -69,6 +71,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,6 +111,7 @@ import com.realworldmagic.parkpin.ui.util.formatTime
 import com.realworldmagic.parkpin.ui.util.openAppSettings
 import com.realworldmagic.parkpin.ui.util.shareSpot
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +129,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
     var confirmFound by rememberSaveable { mutableStateOf(false) }
@@ -143,6 +148,11 @@ fun HomeScreen(
         } else {
             permissionDenied = true
         }
+    }
+
+    // Without this permission (API 33+) the meter reminder is dropped silently.
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) scope.launch { snackbar.showSnackbar("Notifications are off, so ParkPin can't remind you about the meter.") }
     }
 
     fun startSave() {
@@ -297,6 +307,9 @@ fun HomeScreen(
             onSave = { floor, note, meter ->
                 showDetails = false
                 viewModel.saveQuickDetails(floor, note, meter)
+                if (meter != null && meter > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             },
             onMore = {
                 showDetails = false
