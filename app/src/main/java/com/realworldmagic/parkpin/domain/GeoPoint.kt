@@ -11,4 +11,9 @@ data class GeoPoint(val lat: Double, val lng: Double) {
 
     /** Exactly (0, 0): almost always a bogus fix rather than a real position. */
     val isNullIsland: Boolean get() = lat == 0.0 && lng == 0.0
+
+    companion object {
+        /** Stored for a spot saved without GPS. Never [isValid], so it can't be mistaken for a position. */
+        val UNKNOWN = GeoPoint(0.0, 0.0)
+    }
 }

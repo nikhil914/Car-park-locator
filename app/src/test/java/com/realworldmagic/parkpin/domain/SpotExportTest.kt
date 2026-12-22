@@ -43,6 +43,17 @@ class SpotExportTest {
         assertTrue(gpx.trimEnd().endsWith("</gpx>"))
     }
 
+    @Test fun spotWithoutLocation() {
+        val none = a.copy(point = GeoPoint.UNKNOWN, accuracyM = 0f, note = "")
+        assertEquals("2023-11-14T22:13:20Z,,,,P2,,2023-11-14T23:13:20Z,yes", SpotExport.toCsv(listOf(none)).trimEnd('\n').split('\n')[1])
+        assertEquals(1, Regex("<wpt ").findAll(SpotExport.toGpx(listOf(none, b))).count())
+    }
+
+    @Test fun handPlacedSpotHasNoAccuracy() {
+        val moved = b.movedTo(b.point)
+        assertEquals("2023-11-13T22:13:20Z,52.520000,13.405000,,,'=SUM(A1),,no", SpotExport.toCsv(listOf(moved)).trimEnd('\n').split('\n')[1])
+    }
+
     @Test fun xmlDropsControlChars() {
         assertEquals("ab\tc", SpotExport.xml("a\u0001b\tc"))
     }

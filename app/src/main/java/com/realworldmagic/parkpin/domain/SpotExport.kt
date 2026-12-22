@@ -11,9 +11,13 @@ object SpotExport {
         append(CSV_HEADER).append('\n')
         spots.sortedByDescending { it.savedAtMs }.forEach { s ->
             append(iso(s.savedAtMs)).append(',')
-            append(coord(s.point.lat)).append(',')
-            append(coord(s.point.lng)).append(',')
-            append(String.format(Locale.US, "%.1f", s.accuracyM)).append(',')
+            if (s.hasLocation) {
+                append(coord(s.point.lat)).append(',').append(coord(s.point.lng)).append(',')
+            } else {
+                append(",,")
+            }
+            if (s.hasLocation && !s.placedByHand) append(String.format(Locale.US, "%.1f", s.accuracyM))
+            append(',')
             append(csvField(s.floorLabel.orEmpty())).append(',')
             append(csvField(s.note)).append(',')
             append(s.meterExpiresAtMs?.let { iso(it) }.orEmpty()).append(',')
@@ -25,7 +29,7 @@ object SpotExport {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<gpx version=\"1.1\" creator=\"").append(xml(creator))
             .append("\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
-        spots.sortedByDescending { it.savedAtMs }.forEach { s ->
+        spots.filter { it.hasLocation }.sortedByDescending { it.savedAtMs }.forEach { s ->
             append("  <wpt lat=\"").append(coord(s.point.lat)).append("\" lon=\"").append(coord(s.point.lng)).append("\">\n")
             s.altitudeM?.takeIf { it.isFinite() }?.let {
                 append("    <ele>").append(String.format(Locale.US, "%.1f", it)).append("</ele>\n")

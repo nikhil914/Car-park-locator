@@ -22,6 +22,9 @@ object QuickSaveNotifications {
     private const val RC_OPEN_APP = 4300
     private const val RC_GUIDE_BASE = 4400
     private const val RC_SAVE_FROM_PROMPT = 4301
+    private const val RC_SAVE_WITHOUT_GPS = 4302
+    private const val RC_RETRY_SAVE = 4303
+    private const val RC_MOVE_PIN_BASE = 5400
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -62,19 +65,54 @@ object QuickSaveNotifications {
         )
     }
 
-    fun postSaved(context: Context, spotId: Long, accuracyM: Float, approximate: Boolean, isMock: Boolean = false) {
-        val acc = accuracyM.roundToInt().coerceAtLeast(1)
-        val title = context.getString(
-            if (approximate) R.string.quicksave_saved_title_approx else R.string.quicksave_saved_title, acc,
+    private fun movePinPendingIntent(context: Context, spotId: Long): PendingIntent = launchPendingIntent(
+        context, RC_MOVE_PIN_BASE + (spotId % 1000).toInt(), MainActivity.ACTION_MOVE_PIN, spotId,
+    )
+
+    private fun launchPendingIntent(context: Context, requestCode: Int, action: String, spotId: Long?): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            this.action = action
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (spotId != null) putExtra(MainActivity.EXTRA_SPOT_ID, spotId)
+        }
+        return PendingIntent.getActivity(
+            context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+    }
+
+    /** [leftCarAtMs] is set when the user tapped late, so the pin is probably not at the car. */
+    fun postSaved(
+        context: Context,
+        spotId: Long,
+        accuracyM: Float,
+        approximate: Boolean,
+        isMock: Boolean = false,
+        leftCarAtMs: Long? = null,
+    ) {
+        val acc = accuracyM.roundToInt().coerceAtLeast(1)
+        val title = when {
+            leftCarAtMs != null -> context.getString(R.string.quicksave_saved_title_late)
+            approximate -> context.getString(R.string.quicksave_saved_title_approx, acc)
+            else -> context.getString(R.string.quicksave_saved_title, acc)
+        }
+        val text = when {
+            isMock -> context.getString(R.string.quicksave_saved_text_mock)
+            leftCarAtMs != null ->
+                context.getString(R.string.quicksave_saved_text_late, QuickSaveTime.clock(context, leftCarAtMs))
+            else -> context.getString(R.string.quicksave_saved_text)
+        }
         val guide = openAppPendingIntent(context, spotId)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.quicksave_ic_car)
             .setContentTitle(title)
-            .setContentText(
-                context.getString(if (isMock) R.string.quicksave_saved_text_mock else R.string.quicksave_saved_text),
-            )
-            .setContentIntent(guide)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(if (leftCarAtMs != null) movePinPendingIntent(context, spotId) else guide)
+            .apply {
+                if (leftCarAtMs != null || approximate) {
+                    addAction(0, context.getString(R.string.quicksave_action_move_pin), movePinPendingIntent(context, spotId))
+                }
+            }
             .addAction(0, context.getString(R.string.quicksave_action_guide), guide)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -82,13 +120,22 @@ object QuickSaveNotifications {
         notify(context, ID_RESULT, n)
     }
 
-    fun postFailed(context: Context) {
+    fun postFailed(context: Context, disconnectedAtMs: Long? = null) {
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.quicksave_ic_car)
             .setContentTitle(context.getString(R.string.quicksave_failed_title))
             .setContentText(context.getString(R.string.quicksave_failed_text))
             .setContentIntent(openAppPendingIntent(context))
-            .addAction(0, context.getString(R.string.quicksave_action_save), saveFromNotificationPendingIntent(context))
+            .addAction(
+                0,
+                context.getString(R.string.quicksave_action_retry),
+                saveFromNotificationPendingIntent(context, RC_RETRY_SAVE, disconnectedAtMs),
+            )
+            .addAction(
+                0,
+                context.getString(R.string.quicksave_action_save_without_gps),
+                launchPendingIntent(context, RC_SAVE_WITHOUT_GPS, MainActivity.ACTION_SAVE_WITHOUT_GPS, null),
+            )
             .setAutoCancel(true)
             .build()
         notify(context, ID_RESULT, n)
@@ -114,8 +161,9 @@ object QuickSaveNotifications {
      * PendingIntent.getForegroundService, and a notification interaction is exempt from both the
      * background-FGS-start restriction and the while-in-use location restriction.
      */
-    fun postTapToSave(context: Context, carDisconnected: Boolean) {
-        val save = saveFromNotificationPendingIntent(context)
+    fun postTapToSave(context: Context, carDisconnected: Boolean, disconnectedAtMs: Long? = null) {
+        val disconnectedAt = disconnectedAtMs ?: System.currentTimeMillis().takeIf { carDisconnected }
+        val save = saveFromNotificationPendingIntent(context, RC_SAVE_FROM_PROMPT, disconnectedAt)
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.quicksave_ic_car)
             .setContentTitle(
@@ -133,11 +181,16 @@ object QuickSaveNotifications {
         notify(context, ID_PROMPT, n)
     }
 
-    private fun saveFromNotificationPendingIntent(context: Context): PendingIntent =
+    private fun saveFromNotificationPendingIntent(
+        context: Context,
+        requestCode: Int,
+        disconnectedAtMs: Long?,
+    ): PendingIntent =
         PendingIntent.getForegroundService(
             context,
-            RC_SAVE_FROM_PROMPT,
-            QuickSaveService.intent(context, QuickSaveService.SOURCE_NOTIFICATION),
+            requestCode,
+            QuickSaveService.intent(context, QuickSaveService.SOURCE_NOTIFICATION)
+                .putExtra(QuickSaveService.EXTRA_DISCONNECTED_AT, disconnectedAtMs ?: 0L),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

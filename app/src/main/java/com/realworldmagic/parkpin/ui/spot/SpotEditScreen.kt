@@ -7,13 +7,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,10 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.contentDescription
@@ -75,10 +67,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.realworldmagic.parkpin.data.SpotPhotoStore
 import com.realworldmagic.parkpin.ui.components.MeterCountdownChip
+import com.realworldmagic.parkpin.ui.components.SpotPhoto
 import com.realworldmagic.parkpin.ui.util.formatTime
 import com.realworldmagic.parkpin.ui.util.shareSpot
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 
 private val MeterPresets = listOf(15, 30, 60, 120)
@@ -87,18 +78,6 @@ private fun newPhotoUri(context: Context, spotId: Long): Uri {
     val dir = File(context.filesDir, SpotPhotoStore.DIR_NAME).apply { mkdirs() }
     val file = File(dir, "spot_${spotId}_${System.currentTimeMillis()}.jpg")
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-}
-
-private fun loadThumbnail(context: Context, uriString: String, maxPx: Int = 1200): Bitmap? = try {
-    val uri = if (uriString.startsWith("/")) Uri.fromFile(File(uriString)) else Uri.parse(uriString)
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    var sample = 1
-    while (bounds.outWidth / sample > maxPx || bounds.outHeight / sample > maxPx) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-} catch (e: Exception) {
-    null
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -190,20 +169,7 @@ fun SpotEditScreen(spotId: Long, onBack: () -> Unit) {
 
             Text("Photo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             val photo = ui.photoUri
-            if (photo != null) {
-                var bitmap by remember(photo) { mutableStateOf<ImageBitmap?>(null) }
-                LaunchedEffect(photo) {
-                    bitmap = withContext(Dispatchers.IO) { loadThumbnail(context, photo)?.asImageBitmap() }
-                }
-                bitmap?.let {
-                    Image(
-                        it,
-                        contentDescription = "Photo of parking spot",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)),
-                    )
-                }
-            }
+            if (photo != null) SpotPhoto(photo, height = 220.dp)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

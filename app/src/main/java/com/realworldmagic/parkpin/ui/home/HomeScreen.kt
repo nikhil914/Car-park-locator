@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
@@ -101,10 +102,15 @@ import com.realworldmagic.parkpin.data.AppSettings
 import com.realworldmagic.parkpin.domain.GeoMath
 import com.realworldmagic.parkpin.domain.ParkingSpot
 import com.realworldmagic.parkpin.domain.ParkingTimes
+import com.realworldmagic.parkpin.location.CaptureResult
 import com.realworldmagic.parkpin.ui.components.AccuracyBadge
 import com.realworldmagic.parkpin.ui.components.LocationPermissions
 import com.realworldmagic.parkpin.ui.components.MeterRing
+import com.realworldmagic.parkpin.ui.components.StatusColors
+import com.realworldmagic.parkpin.ui.components.StatusPill
+import com.realworldmagic.parkpin.ui.components.UnusedAppRestrictions
 import com.realworldmagic.parkpin.ui.components.hasAnyPermission
+import com.realworldmagic.parkpin.ui.components.rememberUnusedAppRestrictions
 import com.realworldmagic.parkpin.ui.theme.StatusSoon
 import com.realworldmagic.parkpin.ui.util.formatAgo
 import com.realworldmagic.parkpin.ui.util.formatTime
@@ -120,12 +126,17 @@ fun HomeScreen(
     onAr: (Long) -> Unit,
     onMap: (Long) -> Unit,
     onEdit: (Long) -> Unit,
+    onMovePin: (Long) -> Unit,
+    offerSaveWithoutGps: Boolean = false,
+    onOfferShown: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val spot by viewModel.activeSpot.collectAsStateWithLifecycle()
     val lastSpot by viewModel.lastSpot.collectAsStateWithLifecycle()
     val capture by viewModel.capture.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val savedCount by viewModel.savedCount.collectAsStateWithLifecycle()
+    val unusedApp = rememberUnusedAppRestrictions()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
@@ -161,6 +172,12 @@ fun HomeScreen(
         else permissionLauncher.launch(LocationPermissions.toTypedArray())
     }
 
+    LaunchedEffect(offerSaveWithoutGps) {
+        if (offerSaveWithoutGps) {
+            viewModel.offerSaveWithoutGps()
+            onOfferShown()
+        }
+    }
     LaunchedEffect(capture.savedEvent) {
         if (capture.savedEvent > handledSaveEvent) {
             handledSaveEvent = capture.savedEvent
@@ -245,6 +262,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                     TextButton(onClick = { context.openAppSettings() }) { Text("Open settings") }
+                    TextButton(onClick = { viewModel.offerSaveWithoutGps() }) { Text("Save without location") }
                 }
             }
             AnimatedVisibility(capture.lastSaveMock && current != null) {
@@ -267,18 +285,28 @@ fun HomeScreen(
                 ParkedHero(spot = current, settings = settings, nowMs = now, onEdit = { onEdit(current.id) })
                 Spacer(Modifier.height(16.dp))
                 Button(
-                    onClick = { onGuide(current.id) },
+                    onClick = { if (current.hasLocation) onGuide(current.id) else onMovePin(current.id) },
                     modifier = Modifier.fillMaxWidth().height(64.dp),
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    Icon(Icons.Filled.Explore, null)
+                    Icon(if (current.hasLocation) Icons.Filled.Explore else Icons.Filled.AddLocationAlt, null)
                     Spacer(Modifier.width(10.dp))
-                    Text("Guide me back", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (current.hasLocation) "Guide me back" else "Place car on map",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+                if (current.hasLocation && current.accuracyM > CaptureResult.APPROXIMATE_ACCURACY_M) {
+                    TextButton(onClick = { onMovePin(current.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.Map, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("GPS was weak. Check the pin")
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionTile(Icons.Filled.Map, "Map", Modifier.weight(1f)) { onMap(current.id) }
-                    if (settings.arEnabled) ActionTile(Icons.Filled.ViewInAr, "AR view", Modifier.weight(1f)) { onAr(current.id) }
+                    if (current.hasLocation) ActionTile(Icons.Filled.Map, "Map", Modifier.weight(1f)) { onMap(current.id) }
+                    if (settings.arEnabled && current.hasLocation) ActionTile(Icons.Filled.ViewInAr, "AR view", Modifier.weight(1f)) { onAr(current.id) }
                     ActionTile(Icons.Filled.Share, "Share", Modifier.weight(1f)) { shareSpot(context, current) }
                     ActionTile(Icons.Filled.Edit, "Details", Modifier.weight(1f)) { onEdit(current.id) }
                 }
@@ -296,6 +324,10 @@ fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 TipsCard()
+            }
+            if (unusedApp.active && savedCount >= UNUSED_APP_TIP_MIN_SAVES && !settings.unusedAppTipDismissed) {
+                Spacer(Modifier.height(12.dp))
+                UnusedAppCard(unusedApp, onDismiss = viewModel::dismissUnusedAppTip)
             }
         }
     }
@@ -315,6 +347,22 @@ fun HomeScreen(
                 showDetails = false
                 spot?.let { onEdit(it.id) }
             },
+        )
+    }
+
+    if (capture.offerSaveWithoutGps && !capture.capturing) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSaveWithoutGps,
+            title = { Text("Save without a location?") },
+            text = {
+                Text(
+                    "ParkPin has no location to save. You can still save the floor, a note and a photo, and place " +
+                        "the car on the map later." +
+                        if (spot != null) " Your current spot moves to history." else "",
+                )
+            },
+            confirmButton = { Button(onClick = viewModel::saveWithoutGps) { Text("Save anyway") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissSaveWithoutGps) { Text("Cancel") } },
         )
     }
 
@@ -479,7 +527,12 @@ private fun ParkedHero(spot: ParkingSpot, settings: AppSettings, nowMs: Long, on
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AccuracyBadge(spot.accuracyM, settings.useMetric)
+                    when {
+                        !spot.hasLocation ->
+                            StatusPill("No GPS location", Icons.Filled.LocationOff, StatusColors.poor())
+                        spot.placedByHand -> StatusPill("Set on map", Icons.Filled.Map, StatusColors.good())
+                        else -> AccuracyBadge(spot.accuracyM, settings.useMetric)
+                    }
                     if (spot.meterExpiresAtMs == null) {
                         Surface(
                             onClick = onEdit,
@@ -610,7 +663,33 @@ private fun LastSpotCard(spot: ParkingSpot, onRepark: () -> Unit, onGuide: () ->
                 OutlinedButton(onClick = onRepark) {
                     Icon(Icons.Filled.Replay, null); Spacer(Modifier.width(6.dp)); Text("Parked there again")
                 }
-                TextButton(onClick = onGuide) { Text("Guide") }
+                if (spot.hasLocation) TextButton(onClick = onGuide) { Text("Guide") }
+            }
+        }
+    }
+}
+
+/** Shown once the app has proved useful, not on first launch. */
+private const val UNUSED_APP_TIP_MIN_SAVES = 3
+
+@Composable
+private fun UnusedAppCard(restrictions: UnusedAppRestrictions, onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Keep ParkPin ready", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "If you don't use ParkPin for a few months, Android can take away its permissions. To prevent that, " +
+                    "turn off \"${restrictions.switchName}\".",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = onDismiss) { Text("Not now") }
+                FilledTonalButton(onClick = restrictions.openSettings) { Text("Open setting") }
             }
         }
     }

@@ -16,8 +16,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -26,11 +30,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.realworldmagic.parkpin.quicksave.QuickSaveNotifications
 import com.realworldmagic.parkpin.ui.ar.ArGuideScreen
 import com.realworldmagic.parkpin.ui.guide.GuideScreen
 import com.realworldmagic.parkpin.ui.history.HistoryScreen
 import com.realworldmagic.parkpin.ui.home.HomeScreen
 import com.realworldmagic.parkpin.ui.map.MapScreen
+import com.realworldmagic.parkpin.ui.map.MovePinScreen
 import com.realworldmagic.parkpin.ui.settings.SettingsScreen
 import com.realworldmagic.parkpin.ui.spot.SpotEditScreen
 
@@ -40,6 +46,7 @@ object Routes {
     const val GUIDE = "guide/{spotId}"
     const val AR = "ar/{spotId}"
     const val MAP = "map/{spotId}"
+    const val MOVE_PIN = "movePin/{spotId}"
     const val HISTORY = "history"
     const val SETTINGS = "settings"
     const val SPOT_EDIT = "spotEdit/{spotId}"
@@ -49,7 +56,15 @@ object Routes {
     fun guide(id: Long) = "guide/$id"
     fun ar(id: Long) = "ar/$id"
     fun map(id: Long = ACTIVE_SPOT) = "map/$id"
+    fun movePin(id: Long) = "movePin/$id"
     fun spotEdit(id: Long) = "spotEdit/$id"
+}
+
+/** Screen to open for a tap outside the app (notification, widget). */
+sealed interface LaunchTarget {
+    data class Guide(val spotId: Long) : LaunchTarget
+    data class MovePin(val spotId: Long) : LaunchTarget
+    data object SaveWithoutGps : LaunchTarget
 }
 
 private data class TopLevel(val route: String, val pattern: String, val label: String, val icon: ImageVector)
@@ -65,14 +80,26 @@ private val topLevels = listOf(
 fun ParkPinNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    pendingGuideSpotId: Long? = null,
+    pendingTarget: LaunchTarget? = null,
     onPendingConsumed: () -> Unit = {},
 ) {
-    LaunchedEffect(pendingGuideSpotId) {
-        if (pendingGuideSpotId != null && pendingGuideSpotId > 0) {
-            navController.navigate(Routes.guide(pendingGuideSpotId)) { launchSingleTop = true }
-            onPendingConsumed()
+    val context = LocalContext.current
+    var offerSaveWithoutGps by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pendingTarget) {
+        when (pendingTarget) {
+            null -> return@LaunchedEffect
+            is LaunchTarget.Guide -> navController.navigate(Routes.guide(pendingTarget.spotId)) { launchSingleTop = true }
+            is LaunchTarget.MovePin -> navController.navigate(Routes.movePin(pendingTarget.spotId)) { launchSingleTop = true }
+            LaunchTarget.SaveWithoutGps -> {
+                navController.popBackStack(Routes.HOME, inclusive = false)
+                offerSaveWithoutGps = true
+            }
         }
+        // Tapping an action button leaves its notification on screen.
+        if (pendingTarget !is LaunchTarget.Guide) {
+            QuickSaveNotifications.cancel(context, QuickSaveNotifications.ID_RESULT)
+        }
+        onPendingConsumed()
     }
 
     val backStack by navController.currentBackStackEntryAsState()
@@ -115,6 +142,9 @@ fun ParkPinNavHost(
                     onAr = { navController.navigate(Routes.ar(it)) },
                     onMap = { navController.navigate(Routes.map(it)) },
                     onEdit = { navController.navigate(Routes.spotEdit(it)) },
+                    onMovePin = { navController.navigate(Routes.movePin(it)) },
+                    offerSaveWithoutGps = offerSaveWithoutGps,
+                    onOfferShown = { offerSaveWithoutGps = false },
                 )
             }
             composable(Routes.GUIDE, arguments = spotArg) { entry ->
@@ -124,6 +154,7 @@ fun ParkPinNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenAr = { navController.navigate(Routes.ar(it)) },
                     onOpenMap = { navController.navigate(Routes.map(it)) },
+                    onMovePin = { navController.navigate(Routes.movePin(it)) },
                     onFoundCar = {
                         navController.popBackStack(Routes.HOME, inclusive = false)
                     },
@@ -138,7 +169,12 @@ fun ParkPinNavHost(
                 MapScreen(
                     spotId = id,
                     onGuide = { navController.navigate(Routes.guide(it)) },
+                    onMovePin = { navController.navigate(Routes.movePin(it)) },
                 )
+            }
+            composable(Routes.MOVE_PIN, arguments = spotArg) { entry ->
+                val id = entry.arguments?.getLong(Routes.ARG_SPOT_ID) ?: Routes.ACTIVE_SPOT
+                MovePinScreen(spotId = id, onBack = { navController.popBackStack() })
             }
             composable(Routes.HISTORY) {
                 HistoryScreen(onGuide = { navController.navigate(Routes.guide(it)) })

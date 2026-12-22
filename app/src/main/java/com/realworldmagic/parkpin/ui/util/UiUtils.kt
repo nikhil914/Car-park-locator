@@ -102,6 +102,10 @@ fun buildShareText(spot: ParkingSpot): String {
         append("My car is parked here")
         if (spot.note.isNotBlank()) append(" (").append(spot.note).append(")")
         spot.floorLabel?.takeIf { it.isNotBlank() }?.let { append(", floor ").append(it) }
+        if (!spot.hasLocation) {
+            append(". No map location was saved.")
+            return@buildString
+        }
         append(":\n")
         append("geo:$lat,$lng?q=$lat,$lng(My car)\n")
         append("https://www.openstreetmap.org/?mlat=$lat&mlon=$lng#map=19/$lat/$lng")

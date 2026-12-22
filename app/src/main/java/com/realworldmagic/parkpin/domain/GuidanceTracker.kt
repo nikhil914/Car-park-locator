@@ -12,7 +12,7 @@ package com.realworldmagic.parkpin.domain
  * - While [stepTracking] is on, the guidance position is the fused GPS/PDR estimate; when GPS is
  *   weak or gone this is the dead-reckoned position (provider `"pdr"`, see [Snapshot.estimated]).
  * - The arrival detector is updated only when the position actually moves (fix or step), never on
- *   heading changes or clock ticks, and it is reset when the target spot id changes.
+ *   heading changes or clock ticks, and it is reset when the target spot or its pin changes.
  */
 class GuidanceTracker(
     private val filter: AccuracyFilter = AccuracyFilter(maxAccuracyM = DEFAULT_MAX_FIX_ACCURACY_M),
@@ -49,9 +49,9 @@ class GuidanceTracker(
         mockLocation = mock,
     )
 
-    /** New or updated target spot. A different spot id resets arrival detection. */
+    /** New or updated target spot. A different spot or a moved pin resets arrival detection. */
     fun onSpot(newSpot: ParkingSpot?, nowMs: Long): Snapshot {
-        if (newSpot?.id != spot?.id) {
+        if (newSpot?.id != spot?.id || newSpot?.point != spot?.point) {
             arrivalDetector.reset()
             arrived = false
         }
@@ -123,7 +123,7 @@ class GuidanceTracker(
     }
 
     private fun updateArrival() {
-        val s = spot ?: return
+        val s = spot?.takeIf { it.hasLocation } ?: return
         val p = position ?: return
         val d = GeoMath.distanceMeters(p.point, s.point)
         arrived = arrivalDetector.update(d, p.accuracyM)

@@ -13,7 +13,7 @@ object GuidanceCalculator {
     ): GuidanceState {
         val distance: Double?
         val bearing: Double?
-        if (spot != null && fix != null) {
+        if (spot != null && spot.hasLocation && fix != null) {
             // NaN coordinates must not leak into the UI as "NaN m" / crash roundToInt().
             distance = GeoMath.distanceMeters(fix.point, spot.point).takeIf { it.isFinite() }
             bearing = GeoMath.initialBearingDeg(fix.point, spot.point).takeIf { it.isFinite() && distance != null }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Layers
@@ -59,11 +60,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.realworldmagic.parkpin.domain.FloorHint
 import com.realworldmagic.parkpin.domain.GeoMath
+import com.realworldmagic.parkpin.domain.ParkingSpot
 import com.realworldmagic.parkpin.ui.components.AccuracyBadge
 import com.realworldmagic.parkpin.ui.components.CompassCalibrationDialog
 import com.realworldmagic.parkpin.ui.components.DirectionArrow
@@ -72,6 +75,7 @@ import com.realworldmagic.parkpin.ui.components.GpsStatusChip
 import com.realworldmagic.parkpin.ui.components.LocationPermissions
 import com.realworldmagic.parkpin.ui.components.MeterCountdownChip
 import com.realworldmagic.parkpin.ui.components.PermissionGate
+import com.realworldmagic.parkpin.ui.components.SpotPhoto
 import com.realworldmagic.parkpin.ui.components.StatusColors
 import com.realworldmagic.parkpin.ui.components.StatusPill
 import com.realworldmagic.parkpin.domain.SpokenText
@@ -87,6 +91,7 @@ fun GuideScreen(
     onBack: () -> Unit,
     onOpenAr: (Long) -> Unit,
     onOpenMap: (Long) -> Unit,
+    onMovePin: (Long) -> Unit,
     onFoundCar: () -> Unit,
 ) {
     Scaffold(
@@ -106,7 +111,7 @@ fun GuideScreen(
                 title = "Location needed",
                 rationale = "ParkPin uses GPS to point you back to your car. It works offline and your location never leaves the device.",
             ) {
-                GuideContent(spotId, onOpenAr, onOpenMap, onFoundCar)
+                GuideContent(spotId, onOpenAr, onOpenMap, onMovePin, onFoundCar)
             }
         }
     }
@@ -135,6 +140,7 @@ private fun GuideContent(
     spotId: Long,
     onOpenAr: (Long) -> Unit,
     onOpenMap: (Long) -> Unit,
+    onMovePin: (Long) -> Unit,
     onFoundCar: () -> Unit,
 ) {
     val vm: GuideViewModel = viewModel(key = "guide-$spotId", factory = GuideViewModel.factory(spotId))
@@ -169,6 +175,16 @@ private fun GuideContent(
         ) {
             Text("No parking spot to guide to.", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
+        return
+    }
+
+    g.spot?.takeIf { !it.hasLocation }?.let { spot ->
+        NoLocationContent(
+            spot = spot,
+            floorHint = ui.floorHint,
+            onPlace = { onMovePin(spot.id) },
+            onFound = { vm.foundMyCar(onFoundCar) },
+        )
         return
     }
 
@@ -263,15 +279,7 @@ private fun GuideContent(
         }
 
         g.spot?.let { spot ->
-            if (spot.note.isNotBlank() || !spot.floorLabel.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    listOfNotNull(spot.note.takeIf { it.isNotBlank() }, spot.floorLabel?.takeIf { it.isNotBlank() }?.let { "Floor $it" })
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            SpotClues(spot, photoHeight = if (g.arrived) 260.dp else 160.dp)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (ui.settings.arEnabled) {
@@ -289,6 +297,60 @@ private fun GuideContent(
                     Text("Found my car", style = MaterialTheme.typography.titleMedium)
                 }
             }
+        }
+    }
+}
+
+/** Floor, note and photo: what helps on the last few metres, and all there is without GPS. */
+@Composable
+private fun SpotClues(spot: ParkingSpot, photoHeight: Dp) {
+    val text = listOfNotNull(
+        spot.note.takeIf { it.isNotBlank() },
+        spot.floorLabel?.takeIf { it.isNotBlank() }?.let { "Floor $it" },
+    ).joinToString(" · ")
+    if (text.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+    }
+    spot.photoUri?.let {
+        Spacer(Modifier.height(12.dp))
+        SpotPhoto(it, height = photoHeight)
+    }
+}
+
+/** Guide for a spot saved without GPS: no arrow, only the saved details. */
+@Composable
+private fun NoLocationContent(spot: ParkingSpot, floorHint: FloorHint?, onPlace: () -> Unit, onFound: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("No GPS location for this spot", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "It was saved without GPS, so ParkPin can't point to it. Use the details below, or place the car on the map.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        spot.meterExpiresAtMs?.let {
+            Spacer(Modifier.height(12.dp))
+            MeterCountdownChip(it)
+        }
+        floorHint?.let {
+            Spacer(Modifier.height(12.dp))
+            FloorHintCard(it)
+        }
+        SpotClues(spot, photoHeight = 260.dp)
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onPlace, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Icon(Icons.Filled.AddLocationAlt, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Place car on the map")
+        }
+        if (spot.isActive) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onFound, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Found my car") }
         }
     }
 }
