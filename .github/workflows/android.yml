@@ -2,9 +2,11 @@ name: Android CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
   pull_request:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
 concurrency:
@@ -56,6 +58,15 @@ jobs:
 
       - name: Assemble debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Check Room schemas are committed
+        run: |
+          if [ -n "$(git status --porcelain app/schemas)" ]; then
+            git add -N app/schemas
+            git --no-pager diff app/schemas
+            echo "::error title=Room schema::The database schema changed. Commit app/schemas (see the diff above)."
+            exit 1
+          fi
 
       # Catches R8/minify problems before a release tag is cut (unsigned, not uploaded).
       - name: Assemble release APK and bundle (R8 check)
